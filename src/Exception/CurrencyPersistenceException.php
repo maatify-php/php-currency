@@ -67,4 +67,13 @@ final class CurrencyPersistenceException extends SystemMaatifyException
     {
         return new self($e->getMessage(), 0, $e);
     }
+
+    /**
+     * Wraps an ordering move that persistence reported as undone for a target
+     * row that still exists in the ordering scope.
+     */
+    public static function orderingMoveNotApplied(int $id): self
+    {
+        return new self(sprintf('Currency ordering move was not applied for currency id %d.', $id));
+    }
 }

@@ -36,9 +36,16 @@ interface CurrencyCommandRepositoryInterface
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO;
 
     /**
-     * Standalone position change — re-sorts all affected rows in one transaction.
+     * Standalone position change — delegates movement to
+     * `maatify/php-persistence`'s Ordering API (`ScopedOrderingManager::moveWithinScope`).
+     *
+     * Returns true when the move succeeded or the target is already at the
+     * requested/clamped position. Returns false only when the target row does
+     * not exist in the configured ordering scope; persistence owns range
+     * shifting, clamping, scope locking, transaction/savepoint ownership, and
+     * identifier validation.
      */
-    public function reorder(int $id, int $newOrder): void;
+    public function reorder(int $id, int $newOrder): bool;
 
     // ================================================================== //
     //  Content CRUD

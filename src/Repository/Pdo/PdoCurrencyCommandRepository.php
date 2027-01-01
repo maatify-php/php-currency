@@ -48,43 +48,47 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     public function create(CreateCurrencyCommand $command): CurrencyDTO
     {
         /*
-         * display_order is intentionally owned by the repository ordering
-         * environment. Callers must use reorder() for explicit ordering changes.
+         * display_order is owned by the maatify/php-persistence Ordering API.
+         * The locking next-position read runs inside a persistence-owned
+         * transaction (or joins a caller-owned one) and the insert is committed
+         * with that transaction.
          */
-        $displayOrder = $this->orderingManager->getNextPosition(
-            $this->pdo,
-            $this->orderingConfig(),
-            null
-        );
+        return (new PdoTransactionRunner($this->pdo))->run(function () use ($command): CurrencyDTO {
+            $displayOrder = $this->orderingManager->getNextPositionForUpdate(
+                $this->pdo,
+                $this->orderingConfig(),
+                null
+            );
 
-        $stmt = $this->prepareOrFail(
-            'INSERT INTO `' . self::CURRENCY_TABLE . '`
-                 (`code`, `symbol`, `decimal_places`, `is_active`, `display_order`)
-             VALUES
-                 (:code, :symbol, :decimal_places, :is_active, :display_order)',
-        );
+            $stmt = $this->prepareOrFail(
+                'INSERT INTO `' . self::CURRENCY_TABLE . '`
+                     (`code`, `symbol`, `decimal_places`, `is_active`, `display_order`)
+                 VALUES
+                     (:code, :symbol, :decimal_places, :is_active, :display_order)',
+            );
 
-        // strtoupper is intentionally repeated here — the repository must not
-        // assume callers always go through CurrencyCommandService.
-        $params = [
-            ':code'           => strtoupper($command->code),
-            ':symbol'         => $command->symbol,
-            ':decimal_places' => $command->decimalPlaces,
-            ':is_active'      => $command->isActive ? 1 : 0,
-            ':display_order'  => $displayOrder,
-        ];
+            // strtoupper is intentionally repeated here — the repository must not
+            // assume callers always go through CurrencyCommandService.
+            $params = [
+                ':code'           => strtoupper($command->code),
+                ':symbol'         => $command->symbol,
+                ':decimal_places' => $command->decimalPlaces,
+                ':is_active'      => $command->isActive ? 1 : 0,
+                ':display_order'  => $displayOrder,
+            ];
 
-        try {
-            $stmt->execute($params);
-        } catch (\PDOException $e) {
-            // MySQL error 1062: Duplicate entry — the UNIQUE KEY on `code` fired.
-            if ($this->isDuplicateKeyError($e)) {
-                throw CurrencyCodeAlreadyExistsException::withCode($command->code);
+            try {
+                $stmt->execute($params);
+            } catch (\PDOException $e) {
+                // MySQL error 1062: Duplicate entry — the UNIQUE KEY on `code` fired.
+                if ($this->isDuplicateKeyError($e)) {
+                    throw CurrencyCodeAlreadyExistsException::withCode($command->code);
+                }
+                throw CurrencyPersistenceException::fromPdoException($e);
             }
-            throw CurrencyPersistenceException::fromPdoException($e);
-        }
 
-        return $this->fetchDtoOrFail((int) $this->pdo->lastInsertId());
+            return $this->fetchDtoOrFail((int) $this->pdo->lastInsertId());
+        });
     }
 
     // ================================================================== //
@@ -155,11 +159,13 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     /**
      * {@inheritDoc}
      *
-     * Delegates all ordering movement to ScopedOrderingManager.
-     * The manager owns its transaction and must be called outside active PDO
-     * transactions.
+     * Delegates all ordering movement to `maatify/php-persistence`'s
+     * `ScopedOrderingManager::moveWithinScope`; the persistence API owns
+     * clamping, scope locking, range shifting, transaction/savepoint ownership,
+     * and identifier validation. The manager owns its transaction and must be
+     * called outside active PDO transactions.
      */
-    public function reorder(int $id, int $newOrder): void
+    public function reorder(int $id, int $newOrder): bool
     {
         try {
             $moved = $this->orderingManager->moveWithinScope(
@@ -170,9 +176,19 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 $newOrder
             );
 
-            if (!$moved) {
-                throw CurrencyNotFoundException::withId($id);
+            if ($moved) {
+                return true;
             }
+
+            // Persistence documents false as missing target or an undone
+            // zero-row target update. Distinguish the proven missing target so
+            // the Service may convert false into its not-found contract only
+            // when that fact is established.
+            if ($this->orderingManager->rowExistsInScope($this->pdo, $this->orderingConfig(), null, $id)) {
+                throw CurrencyPersistenceException::orderingMoveNotApplied($id);
+            }
+
+            return false;
         } catch (Throwable $e) {
             if ($e instanceof CurrencyExceptionInterface) {
                 throw $e;

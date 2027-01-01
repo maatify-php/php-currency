@@ -8,7 +8,7 @@ use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyTranslationDTO;
 
 /**
- * Read side — all queries on currencies + currency_translations.
+ * Read side — all queries on `maa_currency_currencies` + `maa_currency_currency_translations`.
  *
  * ── Language / COALESCE behaviour (list + lookup) ───────────────────────
  *
@@ -16,7 +16,7 @@ use Maatify\Currency\DTO\CurrencyTranslationDTO;
  *      No JOIN. CurrencyDTO::$translatedName is null.
  *
  *  $languageId = int
- *      LEFT JOIN currency_translations ON (currency_id, language_id).
+ *      LEFT JOIN maa_currency_currency_translations ON (currency_id, language_id).
  *      COALESCE(ct.name, c.name) → translatedName is ALWAYS a non-null string.
  *      Call findTranslation() if you need to know whether a real row exists.
  *

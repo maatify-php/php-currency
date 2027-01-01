@@ -6,7 +6,7 @@ namespace Maatify\Currency\Repository;
 
 /**
  * Read contract for the number of decimal places (ISO 4217 minor units) a
- * currency uses. `currencies.decimal_places` is the single source of truth.
+ * currency uses. `maa_currency_currencies.decimal_places` is the single source of truth.
  *
  * Deliberately independent of `is_active`: verifying a historical signature
  * or amount may need a currency that has since been disabled.

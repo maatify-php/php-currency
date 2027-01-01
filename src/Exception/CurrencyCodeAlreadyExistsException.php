@@ -8,7 +8,7 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
 
 /**
  * Thrown when attempting to create or update a currency with a code that is
- * already used by another row (UNIQUE KEY violation on `currencies.code`).
+ * already used by another row (UNIQUE KEY violation on `maa_currency_currencies.code`).
  *
  * Family  : Conflict
  * HTTP    : 409

@@ -27,7 +27,7 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
                 c.`symbol`,
                 c.`decimal_places`,
                 c.`is_active`
-            FROM `currencies` c
+            FROM `maa_currency_currencies` c
             WHERE c.`id` = :id
             LIMIT 1
         ');
@@ -50,7 +50,7 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
                 c.`symbol`,
                 c.`decimal_places`,
                 c.`is_active`
-            FROM `currencies` c
+            FROM `maa_currency_currencies` c
             WHERE c.`code` = :code
             LIMIT 1
         ');
@@ -73,7 +73,7 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
                 c.`symbol`,
                 c.`decimal_places`,
                 c.`is_active`
-            FROM `currencies` c
+            FROM `maa_currency_currencies` c
             ORDER BY c.`display_order` ASC, c.`id` ASC
         ');
 
@@ -100,7 +100,7 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
                 c.`symbol`,
                 c.`decimal_places`,
                 c.`is_active`
-            FROM `currencies` c
+            FROM `maa_currency_currencies` c
             WHERE c.`is_active` = 1
             ORDER BY c.`display_order` ASC, c.`id` ASC
         ');

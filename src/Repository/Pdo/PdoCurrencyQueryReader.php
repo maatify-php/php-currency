@@ -16,7 +16,7 @@ use PDOStatement;
 final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 {
     /**
-     * Currency reads on the Host tables (`currencies`, `currency_translations`). The language side of the translation
+     * Currency reads on the package tables (`maa_currency_currencies`, `maa_currency_currency_translations`). The language side of the translation
      * reads (which languages exist, their code and name, the active ones) comes from the LanguageCore package:
      * `$languageSearch` for the paged translation list and for `findTranslation` (`getById`). The reader never
      * reads the package tables; it merges the two sides by language id in PHP and builds every
@@ -92,11 +92,11 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         [$selectExtra, $join, $joinParams] = $this->buildTranslationJoin($languageId);
 
         // ── Total (unfiltered) ─────────────────────────────────────
-        $total = $this->scalarInt('SELECT COUNT(*) FROM `currencies`');
+        $total = $this->scalarInt('SELECT COUNT(*) FROM `maa_currency_currencies`');
 
         // ── Filtered count ─────────────────────────────────────────
         $stmtFiltered = $this->prepareOrFail(
-            "SELECT COUNT(*) FROM `currencies` AS c {$whereSql}",
+            "SELECT COUNT(*) FROM `maa_currency_currencies` AS c {$whereSql}",
         );
         foreach ($params as $key => $value) {
             $stmtFiltered->bindValue(':' . $key, $value);
@@ -109,7 +109,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         // Bind join params first (positional), then named filter + pagination params.
         $stmt = $this->prepareOrFail("
             SELECT c.*, {$selectExtra}
-            FROM   `currencies` AS c
+            FROM   `maa_currency_currencies` AS c
             {$join}
             {$whereSql}
             ORDER BY c.`display_order` ASC, c.`id` ASC
@@ -159,7 +159,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 
         $sql = "
             SELECT c.*, {$selectExtra}
-            FROM   `currencies` AS c
+            FROM   `maa_currency_currencies` AS c
             {$join}
             WHERE  c.`is_active` = 1
             ORDER BY c.`display_order` ASC, c.`id` ASC
@@ -192,7 +192,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 
         $sql = "
             SELECT c.*, {$selectExtra}
-            FROM   `currencies` AS c
+            FROM   `maa_currency_currencies` AS c
             {$join}
             WHERE  c.`id` = ?
             LIMIT  1
@@ -218,7 +218,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 
         $sql = "
             SELECT c.*, {$selectExtra}
-            FROM   `currencies` AS c
+            FROM   `maa_currency_currencies` AS c
             {$join}
             WHERE  c.`code` = ?
             LIMIT  1
@@ -244,7 +244,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     /**
      * {@inheritDoc}
      *
-     * Two reads: the currency's translation row (from `currency_translations`) and the language (from the LanguageCore
+     * Two reads: the currency's translation row (from `maa_currency_currency_translations`) and the language (from the LanguageCore
      * package, `LanguageSearchReaderInterface::getById`). Returns `null` when there is no translation row, and also
      * when the language is not in the package registry; a language that exists is enough, active or not.
      */
@@ -252,7 +252,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     {
         $stmt = $this->prepareOrFail(
             'SELECT ct.id, ct.language_id, ct.name, ct.created_at, ct.updated_at
-             FROM `currency_translations` ct
+             FROM `maa_currency_currency_translations` ct
              WHERE ct.`currency_id` = ? AND ct.`language_id` = ?
              LIMIT 1',
         );
@@ -315,7 +315,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             $params[':trans_name'] = '%' . $this->escapeLike((string) $columnFilters['name']) . '%';
         }
 
-        $stmt = $this->prepareOrFail('SELECT ' . $select . ' FROM `currency_translations` ct WHERE ct.`currency_id` = :currency_id');
+        $stmt = $this->prepareOrFail('SELECT ' . $select . ' FROM `maa_currency_currency_translations` ct WHERE ct.`currency_id` = :currency_id');
         $stmt->execute($params);
 
         /** @var array<int, array<string, mixed>> $translations */
@@ -423,7 +423,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     public function maxDisplayOrder(): int
     {
         return $this->scalarInt(
-            'SELECT COALESCE(MAX(`display_order`), 0) FROM `currencies`',
+            'SELECT COALESCE(MAX(`display_order`), 0) FROM `maa_currency_currencies`',
         );
     }
 
@@ -449,7 +449,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 
         return [
             'COALESCE(ct.`name`, c.`name`) AS `translated_name`, ? AS `translation_language_id`',
-            'LEFT JOIN `currency_translations` ct
+            'LEFT JOIN `maa_currency_currency_translations` ct
                     ON ct.`currency_id` = c.`id` AND ct.`language_id` = ?',
             [$languageId, $languageId],
         ];

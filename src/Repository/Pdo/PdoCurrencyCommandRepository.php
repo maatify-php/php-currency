@@ -57,7 +57,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
         );
 
         $stmt = $this->prepareOrFail(
-            'INSERT INTO `currencies`
+            'INSERT INTO `maa_currency_currencies`
                  (`code`, `name`, `symbol`, `decimal_places`, `is_active`, `display_order`)
              VALUES
                  (:code, :name, :symbol, :decimal_places, :is_active, :display_order)',
@@ -103,7 +103,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     {
         try {
             $stmt = $this->prepareOrFail(
-                'UPDATE `currencies`
+                'UPDATE `maa_currency_currencies`
                  SET `code`      = :code,
                      `name`      = :name,
                      `symbol`    = :symbol,
@@ -149,7 +149,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
         // when is_active already holds the same value, giving rowCount() = 0 even
         // for an existing row.
         $stmt = $this->prepareOrFail(
-            'UPDATE `currencies` SET `is_active` = :is_active WHERE `id` = :id',
+            'UPDATE `maa_currency_currencies` SET `is_active` = :is_active WHERE `id` = :id',
         );
         $stmt->execute([
             ':is_active' => $command->isActive ? 1 : 0,
@@ -201,7 +201,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     {
         // Row alias syntax (MySQL 8.0.19+) — VALUES() is deprecated since 8.0.20.
         $stmt = $this->prepareOrFail(
-            'INSERT INTO `currency_translations` (`currency_id`, `language_id`, `name`)
+            'INSERT INTO `maa_currency_currency_translations` (`currency_id`, `language_id`, `name`)
                 VALUES (:currency_id, :language_id, :insert_name)
                 ON DUPLICATE KEY UPDATE `name` = :update_name',
         );
@@ -233,7 +233,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     public function deleteTranslation(DeleteCurrencyTranslationCommand $command): void
     {
         $stmt = $this->prepareOrFail(
-            'DELETE FROM `currency_translations`
+            'DELETE FROM `maa_currency_currency_translations`
              WHERE `currency_id` = ? AND `language_id` = ?',
         );
         $stmt->execute([$command->currencyId, $command->languageId]);
@@ -247,7 +247,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     private function orderingConfig(): ScopedOrderingConfig
     {
         return new ScopedOrderingConfig(
-            table: 'currencies',
+            table: 'maa_currency_currencies',
             scopeColumn: null,
             idColumn: 'id',
             orderColumn: 'display_order',
@@ -269,7 +269,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     private function fetchDtoOrFail(int $id, bool $lock = false): CurrencyDTO
     {
         $stmt = $this->prepareOrFail(
-            'SELECT * FROM `currencies` WHERE `id` = ? LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
+            'SELECT * FROM `maa_currency_currencies` WHERE `id` = ? LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
         );
         $stmt->execute([$id]);
 

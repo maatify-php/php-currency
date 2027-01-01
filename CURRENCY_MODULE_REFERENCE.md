@@ -1,8 +1,8 @@
 # Maatify Currency Module — Developer Reference Map
 
-> **Namespace:** `Maatify\Currency`  
-> **Composer:** `maatify/currency`  
-> **PHP:** 8.2+  
+> **Namespace:** `Maatify\Currency`
+> **Composer:** `maatify/currency`
+> **PHP:** 8.4+
 > **Dependencies:** `maatify/exceptions`, `psr/container`, and the LanguageCore Management read contract (`Maatify\LanguageCore\Repository\LanguageSearchReaderInterface`) for the translation list and `findTranslation`
 
 ---

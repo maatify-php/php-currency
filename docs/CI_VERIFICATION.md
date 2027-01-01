@@ -1,0 +1,47 @@
+#التحقق المحلي وCI — `maatify/currency`
+
+هذا الملف يوثّق العقد المحلي المكافئ لبوابات CI وفق `CI_WORKFLOW_STANDARD.md` (§2.1، §18)، بحيث كل بوابة إلزامية لها أمر محلي بنفس دلالة التحقق.
+
+## النسخ المثبّتة
+| الأداة | الإصدار المثبّت | البصمة |
+| --- | --- | --- |
+| PHP | `^8.4` (مصفوفة CI: `8.4`، `8.5`، `8.6`) | — |
+| Composer | `2.11.3` (نموذج dependency-policy في 2.10+) | `04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec` |
+| `actionlint` | `1.7.7` | `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757` |
+| `actions/checkout` | `v5.0.0` | `08c6903cd8c0fde910a37f88322edcfb5dd907a8` |
+| `shivammathur/setup-php` | `2.41.0` | `c91f2a269170e088f7ac26baf75b2ed61772ce8a` |
+
+لا يوجد `composer.lock` متتبّع (سياسة المكتبات القابلة لإعادة الاستخدام)؛ CI يولّد lock مؤقتًا عبر `composer update` ولا يرفعه.
+
+## التشغيل المحلي الكامل (مطابق لكل بوابات CI)
+```bash
+curl -fsSL https://getcomposer.org/download/2.11.3/composer.phar -o /tmp/composer.phar
+shasum -a 256 /tmp/composer.phar   # يجب أن يطابق البصمة أعلاه
+COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
+```
+`scripts/verify-local.sh` يشغّل بالترتيب:
+1. `php scripts/check-interpreter.php ... --require-stable` — تحقق فعلي من إصدار PHP المثبّت (§7.1)
+2. `php scripts/check-php-constraint.php` — فحص تقني غير منفّذ لحدود `require.php` باستخدام Composer Semver (§7.1)
+3. `composer validate --strict` (§5)
+4. `composer update --no-interaction --prefer-dist --no-progress` (§5، §6)
+5. `composer check-platform-reqs` بلا أي تجاوز للمنصة (§5، §7.1)
+6. `php -l` على كل ملفات PHP تحت `src/` و`tests/` و`scripts/` (§8)
+7. `vendor/bin/phpstan analyse --no-progress` — level max، بلا baseline ولا suppressions (§8)
+8. `vendor/bin/phpunit --display-all-issues --fail-on-all-issues` (§8)
+9. `bash scripts/check-whitespace.sh` — `git diff --check` + فحص المسافات الزائدة وعلامات الدمج في كل الملفات المتتبّعة (§8)
+10. `composer audit --no-interaction --abandoned=fail` مع حظر متغيرات تخفيف السياسة (§5.1، §9)
+11. `bash scripts/verify-governance.sh` — `actionlint` + helper الحوكمة
+
+## بوابات GitHub Actions
+- `.github/workflows/governance.yml` → **`Governance Gate`** (ثابت الاسم، يفحص `needs.verify.result`)
+- `.github/workflows/ci.yml` → **`CI Gate`** (ثابت الاسم، يفحص `php-compatibility` و`lowest-dependencies` و`audit`)
+- حماية `main` تتطلب هذين الـgate فقط، بلا إلزام مراجعة بشرية، مع `enforce_admins: true` و`strict: true`.
+
+### مصفوفة التوافق
+| المرحلة | PHP | رسوم التبعيات | الفحوص |
+| --- | --- | --- | --- |
+| `php-compatibility` | `8.4`، `8.5`، `8.6` | أحدث توافق على المنصة الفعلية | interpreter + validate + boundary + platform + lint + PHPStan + PHPUnit + whitespace |
+| `lowest-dependencies` | `8.4` | `--prefer-lowest --prefer-stable` | interpreter + validate + boundary + platform + PHPStan + PHPUnit |
+| `audit` | `8.6` | أحدث توافق | interpreter + dependency-policy audit + `actionlint` |
+
+لا توجد اختبارات Integration أو أمثلة أو خدمات خارجية في هذه المكتبة المستقلة؛ لذلك لا ينطبق عقد Docker Compose أو Consumer Verification Harness (§11 لا يوجد service قابل للتجهيز داخل المستودع، ولا عقد مزوّد خارجي).

@@ -21,9 +21,9 @@ use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Exception\CurrencyTranslationNotFoundException;
-use Maatify\Persistence\Pdo\Ordering\ScopedOrderingConfig;
-use Maatify\Persistence\Pdo\Ordering\ScopedOrderingManager;
-use Maatify\Persistence\Pdo\Transaction\PdoTransactionRunner;
+use Maatify\PhpPersistence\Ordering\Config\ScopedOrderingConfig;
+use Maatify\PhpPersistence\Ordering\Repository\ScopedOrderingManager;
+use Maatify\PhpPersistence\Transaction\Repository\PdoTransactionRunner;
 use PDO;
 use PDOStatement;
 use Throwable;
@@ -201,8 +201,8 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     {
         // Row alias syntax (MySQL 8.0.19+) — VALUES() is deprecated since 8.0.20.
         $stmt = $this->prepareOrFail(
-            'INSERT INTO `currency_translations` (`currency_id`, `language_id`, `name`) 
-                VALUES (:currency_id, :language_id, :insert_name) 
+            'INSERT INTO `currency_translations` (`currency_id`, `language_id`, `name`)
+                VALUES (:currency_id, :language_id, :insert_name)
                 ON DUPLICATE KEY UPDATE `name` = :update_name',
         );
 
@@ -274,7 +274,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
         $stmt->execute([$id]);
 
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($row === false || !is_array($row)) {
+        if ($row === false) {
             throw CurrencyNotFoundException::withId($id);
         }
 

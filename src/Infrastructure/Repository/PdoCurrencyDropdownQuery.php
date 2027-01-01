@@ -176,7 +176,7 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
     private function fetchAssoc(PDOStatement $stmt): ?array
     {
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($row === false || !is_array($row)) {
+        if ($row === false) {
             return null;
         }
 

@@ -129,9 +129,9 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
             );
         }
 
-        $this->assertExists($id);
-
-        $this->commandRepo->reorder($id, $newOrder);
+        if (!$this->commandRepo->reorder($id, $newOrder)) {
+            throw CurrencyNotFoundException::withId($id);
+        }
     }
 
     // ================================================================== //

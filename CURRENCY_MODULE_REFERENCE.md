@@ -212,7 +212,8 @@ create(CreateCurrencyCommand $command): CurrencyDTO
 //   symbol:        string  — ISO glyph ($, €, …)
 //   decimalPlaces: int     — REQUIRED, 0..4 (ISO 4217 minor units)
 //   isActive:      bool    — default: true
-// display_order is assigned by the Package Ordering API (append to end).
+// display_order is assigned through maatify/php-persistence Ordering API:
+// getNextPositionForUpdate() inside PdoTransactionRunner (append to end).
 ```
 
 ### Update
@@ -270,9 +271,16 @@ updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
 ```php
 reorder(int $id, int $newOrder): void
 // throws CurrencyNotFoundException, CurrencyInvalidArgumentException (if newOrder < 1)
-// Gap-free algorithm: shifts only the rows between oldOrder and newOrder
-// Moving DOWN (newOrder > oldOrder): rows in (old, new] slide UP   by 1
-// Moving UP   (newOrder < oldOrder): rows in [new, old) slide DOWN by 1
+
+// Delegates movement entirely to maatify/php-persistence Ordering API
+// (ScopedOrderingManager::moveWithinScope). Persistence owns clamping, scope
+// locking, range shifting, transaction/savepoint ownership, and identifier
+// validation.
+//
+// Repository contract returns bool:
+//   true  — moved successfully or already at the requested/clamped position
+//   false — target row does not exist in the ordering scope
+// The Service converts false to CurrencyNotFoundException.
 ```
 
 ### Content Create

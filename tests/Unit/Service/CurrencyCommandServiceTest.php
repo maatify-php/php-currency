@@ -19,6 +19,7 @@ use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
+use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
 use Maatify\Currency\Service\CurrencyCommandService;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
@@ -285,6 +286,50 @@ final class CurrencyCommandServiceTest extends TestCase
     }
 
     // ------------------------------------------------------------------ //
+    //  reorder
+    // ------------------------------------------------------------------ //
+
+    #[Test]
+    public function reorder_rejectsNewOrderBelowOne(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(\InvalidArgumentException::class);
+        try {
+            $service->reorder(1, 0);
+        } finally {
+            self::assertSame([], $repo->reordered);
+        }
+    }
+
+    #[Test]
+    public function reorder_delegatesToRepositoryAndAcceptsMovedOrNoopTrue(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $service->reorder(3, 1);
+
+        self::assertSame([[3, 1]], $repo->reordered);
+    }
+
+    #[Test]
+    public function reorder_throwsNotFoundWhenRepositoryReportsMissingTarget(): void
+    {
+        $repo = new FakeCommandRepository();
+        $repo->reorderResult = false;
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(CurrencyNotFoundException::class);
+        try {
+            $service->reorder(9, 1);
+        } finally {
+            self::assertSame([[9, 1]], $repo->reordered);
+        }
+    }
+
+    // ------------------------------------------------------------------ //
     //  content CRUD
     // ------------------------------------------------------------------ //
 
@@ -425,6 +470,11 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
     /** @var list<int> */
     public array $deletedContents = [];
 
+    /** @var list<array{int, int}> */
+    public array $reordered = [];
+
+    public bool $reorderResult = true;
+
     public function create(CreateCurrencyCommand $command): CurrencyDTO
     {
         $this->created[] = $command;
@@ -444,9 +494,11 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
         throw new \LogicException('not used');
     }
 
-    public function reorder(int $id, int $newOrder): void
+    public function reorder(int $id, int $newOrder): bool
     {
-        throw new \LogicException('not used');
+        $this->reordered[] = [$id, $newOrder];
+
+        return $this->reorderResult;
     }
 
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO

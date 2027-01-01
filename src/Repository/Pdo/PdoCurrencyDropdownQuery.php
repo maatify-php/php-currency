@@ -4,109 +4,93 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Repository\Pdo;
 
-use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
+use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use PDO;
 use PDOStatement;
 
 final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
 {
+    private const CURRENCY_TABLE = 'maa_currency_currencies';
+    private const CONTENT_TABLE = 'maa_currency_currency_contents';
+
     public function __construct(
         private readonly PDO $pdo,
     ) {}
 
-    public function findById(int $id): ?CurrencyDropdownItemDTO
+    /** {@inheritDoc} */
+    public function findById(int $id, ?string $languageCode = null): ?CurrencyDropdownItemDTO
     {
-        $stmt = $this->prepareOrFail('
-            SELECT
-                c.`id`,
-                c.`name`,
-                c.`code`,
-                c.`symbol`,
-                c.`decimal_places`,
-                c.`is_active`
-            FROM `maa_currency_currencies` c
-            WHERE c.`id` = :id
-            LIMIT 1
-        ');
-
-        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-        $stmt->execute();
+        $stmt = $this->prepareDropdownQuery('WHERE c.`id` = :id LIMIT 1');
+        $this->executeWithParams($stmt, $this->paramsFor($languageCode) + [':id' => $id]);
 
         $row = $this->fetchAssoc($stmt);
 
         return $row !== null ? $this->hydrateItem($row) : null;
     }
 
-    public function findByCode(string $code): ?CurrencyDropdownItemDTO
+    /** {@inheritDoc} */
+    public function findByCode(string $code, ?string $languageCode = null): ?CurrencyDropdownItemDTO
     {
-        $stmt = $this->prepareOrFail('
-            SELECT
-                c.`id`,
-                c.`name`,
-                c.`code`,
-                c.`symbol`,
-                c.`decimal_places`,
-                c.`is_active`
-            FROM `maa_currency_currencies` c
-            WHERE c.`code` = :code
-            LIMIT 1
-        ');
-
-        $stmt->bindValue(':code', strtoupper(trim($code)));
-        $stmt->execute();
+        $stmt = $this->prepareDropdownQuery('WHERE c.`code` = :code LIMIT 1');
+        $this->executeWithParams($stmt, $this->paramsFor($languageCode) + [':code' => strtoupper(trim($code))]);
 
         $row = $this->fetchAssoc($stmt);
 
         return $row !== null ? $this->hydrateItem($row) : null;
     }
 
-    public function listAllForDropdown(): CurrencyDropdownCollectionDTO
+    /** {@inheritDoc} */
+    public function listAllForDropdown(?string $languageCode = null): CurrencyDropdownCollectionDTO
     {
-        $stmt = $this->prepareOrFail('
-            SELECT
-                c.`id`,
-                c.`name`,
-                c.`code`,
-                c.`symbol`,
-                c.`decimal_places`,
-                c.`is_active`
-            FROM `maa_currency_currencies` c
-            ORDER BY c.`display_order` ASC, c.`id` ASC
-        ');
+        $stmt = $this->prepareDropdownQuery('ORDER BY c.`display_order` ASC, c.`id` ASC');
+        $this->executeWithParams($stmt, $this->paramsFor($languageCode));
 
-        $stmt->execute();
-
-        $items = [];
-        foreach ($this->fetchAllAssoc($stmt) as $row) {
-            $item = $this->hydrateItem($row);
-            if ($item !== null) {
-                $items[] = $item;
-            }
-        }
-
-        return new CurrencyDropdownCollectionDTO($items);
+        return $this->hydrateCollection($stmt);
     }
 
-    public function listActiveForDropdown(): CurrencyDropdownCollectionDTO
+    /** {@inheritDoc} */
+    public function listActiveForDropdown(?string $languageCode = null): CurrencyDropdownCollectionDTO
     {
-        $stmt = $this->prepareOrFail('
-            SELECT
+        $stmt = $this->prepareDropdownQuery('WHERE c.`is_active` = 1 ORDER BY c.`display_order` ASC, c.`id` ASC');
+        $this->executeWithParams($stmt, $this->paramsFor($languageCode));
+
+        return $this->hydrateCollection($stmt);
+    }
+
+    private function prepareDropdownQuery(string $whereOrder): PDOStatement
+    {
+        return $this->prepareOrFail(
+            'SELECT
                 c.`id`,
-                c.`name`,
+                ct.`name` AS `name`,
+                :content_language_select AS `content_language_code`,
                 c.`code`,
                 c.`symbol`,
                 c.`decimal_places`,
                 c.`is_active`
-            FROM `maa_currency_currencies` c
-            WHERE c.`is_active` = 1
-            ORDER BY c.`display_order` ASC, c.`id` ASC
-        ');
+            FROM `' . self::CURRENCY_TABLE . '` c
+            LEFT JOIN `' . self::CONTENT_TABLE . '` ct
+                ON ct.`currency_id` = c.`id` AND ct.`language_code` <=> :content_language_join
+            ' . $whereOrder,
+        );
+    }
 
-        $stmt->execute();
+    /**
+     * @return array<string, string|null>
+     */
+    private function paramsFor(?string $languageCode): array
+    {
+        return [
+            ':content_language_select' => $languageCode,
+            ':content_language_join'   => $languageCode,
+        ];
+    }
 
+    private function hydrateCollection(PDOStatement $stmt): CurrencyDropdownCollectionDTO
+    {
         $items = [];
         foreach ($this->fetchAllAssoc($stmt) as $row) {
             $item = $this->hydrateItem($row);
@@ -129,12 +113,13 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
         $symbol = $row['symbol'] ?? null;
         $isActive = $row['is_active'] ?? null;
         $decimalPlaces = $row['decimal_places'] ?? null;
+        $languageCode = $row['content_language_code'] ?? null;
 
         if (!is_int($id) && !is_string($id)) {
             return null;
         }
 
-        if (!is_string($name) || trim($name) === '') {
+        if ($name !== null && !is_string($name)) {
             return null;
         }
 
@@ -150,13 +135,18 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
             return null;
         }
 
+        if ($languageCode !== null && !is_string($languageCode)) {
+            return null;
+        }
+
         return new CurrencyDropdownItemDTO(
             id: (int) $id,
-            name: trim($name),
+            name: $name === null ? null : trim($name),
             code: trim($code),
             symbol: trim($symbol),
             isActive: (int) $isActive,
             decimalPlaces: is_int($decimalPlaces) || is_string($decimalPlaces) ? (int) $decimalPlaces : null,
+            languageCode: $languageCode,
         );
     }
 
@@ -168,6 +158,18 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
         }
 
         return $stmt;
+    }
+
+    /**
+     * @param array<string, int|string|null> $params
+     */
+    private function executeWithParams(PDOStatement $stmt, array $params): void
+    {
+        foreach ($params as $key => $value) {
+            $type = $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+            $stmt->bindValue($key, $value, $type);
+        }
+        $stmt->execute();
     }
 
     /**

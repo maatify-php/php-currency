@@ -35,7 +35,15 @@ final readonly class CurrencyDropdownCollectionDTO implements IteratorAggregate,
     }
 
     /**
-     * @return list<array{id: int, name: string, symbol: string, is_active: int}>
+     * @return list<array{
+     *     id: int,
+     *     name: string|null,
+     *     code: string,
+     *     symbol: string,
+     *     is_active: int,
+     *     decimal_places: int|null,
+     *     language_code: string|null
+     * }>
      */
     public function jsonSerialize(): array
     {

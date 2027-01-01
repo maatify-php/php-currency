@@ -28,7 +28,7 @@ use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
  *
  * Controllers depend solely on this class and CurrencyQueryService.
  */
-final class CurrencyCommandService
+final class CurrencyCommandService implements CurrencyCommandServiceInterface
 {
     public function __construct(
         private readonly CurrencyCommandRepositoryInterface $commandRepo,

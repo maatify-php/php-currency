@@ -25,14 +25,19 @@ $builder->addDefinitions(CurrenciesBindings::definitions());
 
 ## Module Structure
 
+```text
+Source Topology: Single Capability
+```
+
 ```
 src/
-├── Bootstrap/     CurrenciesBindings          ← DI wiring only
 ├── Command/       5 command objects            ← immutable data carriers
-├── Contract/      5 interfaces                 ← the only types callers depend on
-├── DTO/           CurrencyDTO, CurrencyTranslationDTO
+├── Contract/      CurrencyFinancialUsageCheckerInterface ← host-owned boundary
+├── DTO/           CurrencyDTO, CurrencyTranslationDTO,
+│                  CurrencyDropdownItemDTO, CurrencyDropdownCollectionDTO
 ├── Exception/     6 exceptions + interface     ← all extend maatify/exceptions
-├── Infrastructure/Repository/  4 PDO classes   ← SQL only, no business logic
+├── Repository/    5 repository contracts       ← Maatify\Currency\Repository
+│   └── Pdo/       4 PDO classes                ← SQL only, no business logic
 └── Service/       CurrencyQueryService, CurrencyCommandService
 ```
 

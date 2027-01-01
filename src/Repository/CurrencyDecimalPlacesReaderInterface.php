@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Contract;
+namespace Maatify\Currency\Repository;
 
 /**
  * Read contract for the number of decimal places (ISO 4217 minor units) a

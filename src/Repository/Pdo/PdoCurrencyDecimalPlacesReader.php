@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Infrastructure\Repository;
+namespace Maatify\Currency\Repository\Pdo;
 
-use Maatify\Currency\Contract\CurrencyDecimalPlacesReaderInterface;
+use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use PDO;
 

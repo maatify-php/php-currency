@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Contract;
+namespace Maatify\Currency\Repository;
 
 use Maatify\Currency\Command\CreateCurrencyCommand;
 use Maatify\Currency\Command\DeleteCurrencyTranslationCommand;

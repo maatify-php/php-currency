@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Infrastructure\Repository;
+namespace Maatify\Currency\Repository\Pdo;
 
-use Maatify\Currency\Contract\CurrencyDropdownQueryInterface;
+use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
 use Maatify\Currency\Exception\CurrencyPersistenceException;

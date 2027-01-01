@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Service;
 
+use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
+use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
@@ -11,6 +13,9 @@ use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use Maatify\Currency\Service\CurrencyQueryService;
+use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
+use Maatify\PhpPersistence\Pagination\Enum\SortDirectionEnum;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -61,5 +66,31 @@ final class CurrencyQueryServiceTest extends TestCase
 
         self::assertSame($content, $service->findContent(7, 'ar'));
         self::assertSame($content, $service->getContentById(4));
+    }
+
+    #[Test]
+    public function management_reads_delegate_to_the_shared_paginator_contract(): void
+    {
+        $currencyPage = new PageResultDTO([], 1, 20, 0, 0, 0, false, false, 'display_order', SortDirectionEnum::Asc);
+        $contentPage = new PageResultDTO([], 1, 20, 0, 0, 0, false, false, 'id', SortDirectionEnum::Asc);
+
+        $reader = self::createStub(CurrencyQueryReaderInterface::class);
+        $reader->method('paginateCurrencies')->willReturn($currencyPage);
+        $reader->method('paginateContentsForCurrency')->willReturn($contentPage);
+
+        $service = new CurrencyQueryService(
+            $reader,
+            self::createStub(CurrencyDropdownQueryInterface::class),
+            self::createStub(CurrencyDecimalPlacesReaderInterface::class),
+        );
+
+        self::assertSame(
+            $currencyPage,
+            $service->paginateCurrencies(new CurrencyListCriteriaDTO(languageCode: 'en'), new PageRequest(1, 20)),
+        );
+        self::assertSame(
+            $contentPage,
+            $service->paginateContents(7, new CurrencyContentListCriteriaDTO(languageCode: 'ar'), new PageRequest()),
+        );
     }
 }

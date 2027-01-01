@@ -15,6 +15,7 @@ use Maatify\Currency\Repository\Pdo\PdoCurrencyDropdownQuery;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyQueryReader;
 use Maatify\Currency\Service\CurrencyCommandService;
 use Maatify\Currency\Service\CurrencyCommandServiceInterface;
+use Maatify\Currency\Service\CurrencyManagementQueryServiceInterface;
 use Maatify\Currency\Service\CurrencyQueryService;
 use Maatify\Currency\Service\CurrencyQueryServiceInterface;
 use PHPUnit\Framework\Attributes\Test;
@@ -32,8 +33,11 @@ final class ContractCoverageTest extends TestCase
     #[Test]
     public function services_implement_their_public_interfaces_with_complete_method_sets(): void
     {
-        self::assertInterfaceCoversClass(CurrencyCommandServiceInterface::class, CurrencyCommandService::class);
-        self::assertInterfaceCoversClass(CurrencyQueryServiceInterface::class, CurrencyQueryService::class);
+        self::assertInterfacesCoverClass([CurrencyCommandServiceInterface::class], CurrencyCommandService::class);
+        self::assertInterfacesCoverClass(
+            [CurrencyQueryServiceInterface::class, CurrencyManagementQueryServiceInterface::class],
+            CurrencyQueryService::class,
+        );
     }
 
     #[Test]
@@ -44,6 +48,14 @@ final class ContractCoverageTest extends TestCase
         self::assertImplements(CurrencyQueryReaderInterface::class, PdoCurrencyQueryReader::class);
         self::assertImplements(CurrencyDropdownQueryInterface::class, PdoCurrencyDropdownQuery::class);
         self::assertImplements(CurrencyDecimalPlacesReaderInterface::class, PdoCurrencyDecimalPlacesReader::class);
+
+        self::assertInterfacesCoverClass(
+            [CurrencyCommandRepositoryInterface::class, CurrencyWriteScopeInterface::class],
+            PdoCurrencyCommandRepository::class,
+        );
+        self::assertInterfacesCoverClass([CurrencyQueryReaderInterface::class], PdoCurrencyQueryReader::class);
+        self::assertInterfacesCoverClass([CurrencyDropdownQueryInterface::class], PdoCurrencyDropdownQuery::class);
+        self::assertInterfacesCoverClass([CurrencyDecimalPlacesReaderInterface::class], PdoCurrencyDecimalPlacesReader::class);
     }
 
     /**
@@ -57,13 +69,15 @@ final class ContractCoverageTest extends TestCase
     }
 
     /**
-     * @param class-string $interface
+     * @param list<class-string> $interfaces
      * @param class-string $class
      */
-    private static function assertInterfaceCoversClass(string $interface, string $class): void
+    private static function assertInterfacesCoverClass(array $interfaces, string $class): void
     {
         $reflection = new ReflectionClass($class);
-        self::assertTrue($reflection->implementsInterface($interface));
+        foreach ($interfaces as $interface) {
+            self::assertTrue($reflection->implementsInterface($interface), $class . ' must implement ' . $interface);
+        }
 
         $publicMethods = [];
         foreach ($reflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
@@ -74,12 +88,15 @@ final class ContractCoverageTest extends TestCase
         sort($publicMethods);
 
         $interfaceMethods = [];
-        $interfaceReflection = new ReflectionClass($interface);
-        foreach ($interfaceReflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
-            $interfaceMethods[] = $method->getName();
+        foreach ($interfaces as $interface) {
+            $interfaceReflection = new ReflectionClass($interface);
+            foreach ($interfaceReflection->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                $interfaceMethods[] = $method->getName();
+            }
         }
+        $interfaceMethods = array_values(array_unique($interfaceMethods));
         sort($interfaceMethods);
 
-        self::assertSame($interfaceMethods, $publicMethods, $class . ' public methods must match ' . $interface);
+        self::assertSame($interfaceMethods, $publicMethods, $class . ' public methods must match its contracts');
     }
 }

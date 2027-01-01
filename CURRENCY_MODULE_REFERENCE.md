@@ -32,19 +32,23 @@ Source Topology: Single Capability
 src/
 ├── Command/       6 command objects            ← immutable data carriers
 ├── Contract/      1 host-owned boundary        ← CurrencyFinancialUsageCheckerInterface
+├── Criteria/      2 criteria DTOs              ← CurrencyListCriteriaDTO, CurrencyContentListCriteriaDTO
 ├── DTO/           CurrencyDTO, CurrencyContentDTO,
 │                  CurrencyDropdownItemDTO, CurrencyDropdownCollectionDTO
 ├── Exception/     7 exceptions + interface     ← all extend maatify/exceptions
 ├── Repository/    5 repository contracts       ← Maatify\Currency\Repository
 │   └── Pdo/       4 PDO classes                ← SQL only, no business logic
-└── Service/       2 service contracts + classes ← CurrencyCommandServiceInterface,
-│                                                  CurrencyQueryServiceInterface
+└── Service/       3 service contracts + 2 classes ← CurrencyCommandServiceInterface,
+│                                                     CurrencyQueryServiceInterface,
+│                                                     CurrencyManagementQueryServiceInterface
 ```
 
 ### Public Contracts
 
 - `Service\CurrencyCommandServiceInterface` — all currency and content mutations.
-- `Service\CurrencyQueryServiceInterface` — currency/content reads, dropdown reads, and decimal-places read.
+- `Service\CurrencyQueryServiceInterface` — consumer currency reads, dropdown reads, and decimal-places read.
+- `Service\CurrencyManagementQueryServiceInterface` — management read API: typed-criteria paginated currency/content reads and content lookups.
+- `Criteria\CurrencyListCriteriaDTO` and `Criteria\CurrencyContentListCriteriaDTO` — typed management query criteria.
 - `Repository\CurrencyCommandRepositoryInterface`, `CurrencyQueryReaderInterface`,
   `CurrencyWriteScopeInterface`, `CurrencyDropdownQueryInterface`,
   `CurrencyDecimalPlacesReaderInterface` — persistence boundaries.
@@ -55,38 +59,80 @@ src/
 
 ## ⚠️ Rule: depend on the service interfaces
 
-Controllers and consumers must depend on `CurrencyCommandServiceInterface` /
-`CurrencyQueryServiceInterface` (implemented by the two Services), not on
-concrete PDO repositories. Repositories implement their contracts and are
-infrastructure details; dropdown and decimal-places reads are exposed through
-`CurrencyQueryServiceInterface` as well as their direct read contracts.
+Controllers and consumers must depend on the service interfaces implemented by
+the two Services, not on concrete PDO repositories. Repositories implement their
+contracts and are infrastructure details; dropdown and decimal-places reads are
+exposed through `CurrencyQueryServiceInterface` as well as their direct read
+contracts. Management reads use `CurrencyManagementQueryServiceInterface` with
+`maatify/php-persistence` `PageRequest`/`PageResultDTO`; consumer reads use
+`CurrencyQueryServiceInterface`.
 
 ---
 
-## CurrencyQueryService — Read Side
+## Management API — `CurrencyManagementQueryServiceInterface`
 
-### Currency List (Admin)
+Pagination mechanics are delegated to `maatify/php-persistence`'s
+`Maatify\PhpPersistence\Pagination` API (`PdoPaginator`,
+`PdoPaginationQueryDescriptor`, `PageRequest`, `PaginationConfig`,
+`PageResultDTO`). The Package owns criteria, SQL, mapping, and domain
+visibility; the shared library owns page/per-page normalization, total/filtered
+counts, offset handling, deterministic sorting, and canonical pagination
+metadata.
 
 ```php
-paginate(
-    int     $page          = 1,
-    int     $perPage       = 20,   // capped at 200
-    ?string $globalSearch  = null, // searches: code, exact-language content name
-    array   $columnFilters = [],   // keys: 'is_active', 'code', 'name', 'id'
-    ?string $languageCode  = null, // exact content identity; null = unlocalized (language_code IS NULL)
-): array{
-    data:       list<CurrencyDTO>,
-    pagination: array{ page: int, per_page: int, total: int, filtered: int }
-}
+paginateCurrencies(
+    CurrencyListCriteriaDTO $criteria,
+    PageRequest $pageRequest,
+): PageResultDTO<CurrencyDTO>
+// Default sort: display_order ASC, tie-breaker id ASC.
+// Allowed sort keys: id, code, symbol, display_order, name, is_active.
+// Page size: default 20, min 1, max 200.
+// total = all currencies; filtered = currencies matching criteria.
+
+paginateContents(
+    int $currencyId,
+    CurrencyContentListCriteriaDTO $criteria,
+    PageRequest $pageRequest,
+): PageResultDTO<CurrencyContentDTO>
+// Stored content rows of one currency.
+// Default sort: id ASC; allowed sort keys: id, language_code, name.
+// total = all content rows of the currency; filtered = rows matching criteria.
+
+findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
+// Exact identity lookup; null = unlocalized (language_code IS NULL); no fallback.
+
+getContentById(int $contentId): ?CurrencyContentDTO
+// Content lookup by its own row identity.
 ```
+
+### Management Criteria
+
+```php
+// CurrencyListCriteriaDTO (all optional):
+//   languageCode: ?string — exact content identity; null = unlocalized (language_code IS NULL)
+//   search:       ?string — matches currency code or exact-language content name
+//   code:         ?string — exact currency code (normalized uppercase)
+//   name:         ?string — contains match on exact-language content name
+//   isActive:     ?bool   — exact active flag
+//   id:           ?int    — exact currency id
+
+// CurrencyContentListCriteriaDTO (all optional):
+//   languageCode: ?string — exact non-null language code filter
+//   name:         ?string — contains match on content name
+//   search:       ?string — matches content name or language code fragment
+```
+
+---
+
+## Consumer API — `CurrencyQueryServiceInterface`
 
 ### Currency List (Website)
 
 ```php
 activeList(?string $languageCode = null): list<CurrencyDTO>
-// Returns active currencies only, ordered by display_order ASC
+// Returns active currencies only, ordered by display_order ASC, id ASC.
 // The exact content row for $languageCode (null = unlocalized) fills CurrencyDTO::$name;
-// there is no implicit fallback to another language or to unlocalized content
+// there is no implicit fallback to another language or to unlocalized content.
 ```
 
 ### Single-Record Lookups
@@ -96,7 +142,7 @@ getById(int $id, ?string $languageCode = null): CurrencyDTO   // throws Currency
 getByCode(string $code, ?string $languageCode = null): CurrencyDTO  // throws CurrencyNotFoundException
 ```
 
-### Content Management (Admin)
+### Content identity
 
 Content identity is `(currency_id, language_code)`:
 
@@ -106,30 +152,6 @@ Content identity is `(currency_id, language_code)`:
   owns semantic language support, fallback, and locale policy.
 - Reads are exact-match only: the Package performs no implicit fallback to
   another language or to the unlocalized row.
-
-```php
-listContentsPaginated(
-    int     $currencyId,
-    int     $page          = 1,
-    int     $perPage       = 20,
-    ?string $globalSearch  = null,   // searches: content name and language_code fragment
-    array   $columnFilters = [],     // keys below
-): array{
-    data:       list<CurrencyContentDTO>,   // stored rows only, non-null language first, unlocalized last
-    pagination: array{ page: int, per_page: int, total: int, filtered: int }
-}
-
-// columnFilters keys:
-//   'language_code' (string) — exact match on a non-null language code
-//   'name'          (string) — contains match on the content name
-
-// Exact content lookup for one (currency, language) identity
-// Returns null when no content row exists for that exact identity (no fallback)
-findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
-
-// Content lookup by its own row identity
-getContentById(int $contentId): ?CurrencyContentDTO
-```
 
 ### Dropdown Reads
 
@@ -149,6 +171,31 @@ decimalPlacesForCode(string $code): ?int
 // Delegates to CurrencyDecimalPlacesReaderInterface; null = unknown or not configured.
 // Independent of is_active; code compared after strtoupper(trim()).
 ```
+
+---
+
+## Operational Read / Reporting Classification
+
+**In Scope.** The Package owns persisted currency and currency-content state
+(`maa_currency_currencies`, `maa_currency_currency_contents`) and therefore
+exposes stable, framework-agnostic PHP Operational Read / Reporting contracts:
+
+- **Persisted concepts:** currency identity, ISO 4217 code, symbol, minor
+  units, activation, display order; unlocalized and exact-language content
+  names keyed by nullable `language_code`.
+- **Stable read contracts:** `CurrencyManagementQueryServiceInterface`
+  (paginated listing/search with typed criteria), `CurrencyQueryServiceInterface`
+  (consumer active list, exact lookups, dropdown reads, decimal places),
+  `CurrencyDropdownQueryInterface`, `CurrencyDecimalPlacesReaderInterface`.
+- **Filters and counts:** typed criteria filters on code, exact-language content
+  name, search, active flag, id, and content language/name; `total` is the
+  unfiltered collection count and `filtered` is the criteria-matching count as
+  defined by the shared paginator.
+- **Ownership boundaries and non-goals:** no Host table joins/FKs, no HTTP
+  controllers/routes/middleware/dashboards/exports, no Host actor or name
+  resolution, no time-window/audit/history semantics (not tracked by this
+  Package), and no cross-package reporting. Host-specific reporting and
+  presentation stay outside the Package.
 
 ---
 
@@ -345,9 +392,9 @@ catch (CurrencyNotFoundException $e) { ... }
 ## Content Listing Behaviour
 
 ```
-listContentsPaginated($currencyId)
+paginateContents($currencyId, CurrencyContentListCriteriaDTO, PageRequest)
 └── stored rows of maa_currency_currency_contents for this currency only
-    (non-null language codes first ascending, unlocalized NULL last)
+    (default sort: id ASC; allowed keys: id, language_code, name)
 
 Result for a currency with content rows for ar, en, and the unlocalized NULL identity:
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
-use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyQueryReader;
 use PDO;
 use PDOStatement;
@@ -96,36 +95,6 @@ final class PdoCurrencyQueryReaderTest extends TestCase
         self::assertNotNull($withoutContent);
         self::assertNull($withoutContent->name);
         self::assertFalse($withoutContent->hasContent());
-    }
-
-    #[Test]
-    public function listContentsForCurrencyPaginated_maps_stored_rows_and_pagination(): void
-    {
-        $stmt = self::createStub(PDOStatement::class);
-        $stmt->method('bindValue')->willReturn(true);
-        $stmt->method('execute')->willReturn(true);
-        $count = 0;
-        $stmt->method('fetchColumn')->willReturnCallback(static function () use (&$count): int {
-            $count++;
-
-            return $count === 1 ? 2 : 1;
-        });
-        $stmt->method('fetchAll')->willReturn([
-            ['id' => 4, 'currency_id' => 7, 'language_code' => 'ar', 'name' => 'دولار', 'created_at' => '2026-01-01', 'updated_at' => null],
-            ['id' => 5, 'currency_id' => 7, 'language_code' => null, 'name' => 'US Dollar', 'created_at' => '2026-01-01', 'updated_at' => null],
-        ]);
-
-        $pdo = self::createStub(PDO::class);
-        $pdo->method('prepare')->willReturn($stmt);
-
-        $result = (new PdoCurrencyQueryReader($pdo))->listContentsForCurrencyPaginated(7, 1, 20, null, []);
-
-        self::assertSame(1, $result['pagination']['page']);
-        self::assertSame(20, $result['pagination']['per_page']);
-        self::assertSame(2, $result['pagination']['total']);
-        self::assertSame(1, $result['pagination']['filtered']);
-        self::assertCount(2, $result['data']);
-        self::assertSame(['ar', null], array_map(static fn (CurrencyContentDTO $dto): ?string => $dto->languageCode, $result['data']));
     }
 
     /**

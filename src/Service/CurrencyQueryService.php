@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Maatify\Currency\Service;
 
 use Maatify\Currency\DTO\CurrencyContentDTO;
+use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
+use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
+use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
+use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 
 /**
@@ -18,10 +22,12 @@ use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
  * No implicit language fallback is performed; `CurrencyDTO::$name` is null
  * when the exact content row is absent and the Host applies its own policy.
  */
-final class CurrencyQueryService
+final class CurrencyQueryService implements CurrencyQueryServiceInterface
 {
     public function __construct(
         private readonly CurrencyQueryReaderInterface $reader,
+        private readonly CurrencyDropdownQueryInterface $dropdownQuery,
+        private readonly CurrencyDecimalPlacesReaderInterface $decimalPlacesReader,
     ) {}
 
     // ------------------------------------------------------------------ //
@@ -150,5 +156,38 @@ final class CurrencyQueryService
             $globalSearch,
             $columnFilters,
         );
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Dropdown reads
+    // ------------------------------------------------------------------ //
+
+    public function dropdownFindById(int $id, ?string $languageCode = null): ?CurrencyDropdownItemDTO
+    {
+        return $this->dropdownQuery->findById($id, $languageCode);
+    }
+
+    public function dropdownFindByCode(string $code, ?string $languageCode = null): ?CurrencyDropdownItemDTO
+    {
+        return $this->dropdownQuery->findByCode($code, $languageCode);
+    }
+
+    public function dropdownListAll(?string $languageCode = null): CurrencyDropdownCollectionDTO
+    {
+        return $this->dropdownQuery->listAllForDropdown($languageCode);
+    }
+
+    public function dropdownListActive(?string $languageCode = null): CurrencyDropdownCollectionDTO
+    {
+        return $this->dropdownQuery->listActiveForDropdown($languageCode);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Decimal places read
+    // ------------------------------------------------------------------ //
+
+    public function decimalPlacesForCode(string $code): ?int
+    {
+        return $this->decimalPlacesReader->decimalPlacesForCode($code);
     }
 }

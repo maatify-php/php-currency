@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Maatify\Currency\Tests\Unit\Service;
+
+use Maatify\Currency\DTO\CurrencyContentDTO;
+use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
+use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
+use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
+use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
+use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\Currency\Service\CurrencyQueryService;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(CurrencyQueryService::class)]
+final class CurrencyQueryServiceTest extends TestCase
+{
+    #[Test]
+    public function dropdown_reads_and_decimal_places_delegate_to_their_contracts(): void
+    {
+        $item = new CurrencyDropdownItemDTO(1, 'US Dollar', 'USD', '$', 1, 2, 'en');
+
+        $dropdown = self::createStub(CurrencyDropdownQueryInterface::class);
+        $dropdown->method('findById')->willReturn($item);
+        $dropdown->method('findByCode')->willReturn($item);
+        $dropdown->method('listAllForDropdown')->willReturn(new CurrencyDropdownCollectionDTO([$item]));
+        $dropdown->method('listActiveForDropdown')->willReturn(new CurrencyDropdownCollectionDTO([$item]));
+
+        $decimalPlaces = self::createStub(CurrencyDecimalPlacesReaderInterface::class);
+        $decimalPlaces->method('decimalPlacesForCode')->willReturn(2);
+
+        $service = new CurrencyQueryService(
+            self::createStub(CurrencyQueryReaderInterface::class),
+            $dropdown,
+            $decimalPlaces,
+        );
+
+        self::assertSame($item, $service->dropdownFindById(1, 'en'));
+        self::assertSame($item, $service->dropdownFindByCode('USD', 'en'));
+        self::assertSame([$item], $service->dropdownListAll('en')->items);
+        self::assertSame([$item], $service->dropdownListActive('en')->items);
+        self::assertSame(2, $service->decimalPlacesForCode('USD'));
+    }
+
+    #[Test]
+    public function content_reads_delegate_to_the_query_reader_with_exact_language(): void
+    {
+        $content = new CurrencyContentDTO(4, 7, 'ar', 'دولار أمريكي', '2026-01-01 00:00:00', null);
+        $reader = self::createStub(CurrencyQueryReaderInterface::class);
+        $reader->method('findContent')->willReturn($content);
+        $reader->method('findContentById')->willReturn($content);
+
+        $service = new CurrencyQueryService(
+            $reader,
+            self::createStub(CurrencyDropdownQueryInterface::class),
+            self::createStub(CurrencyDecimalPlacesReaderInterface::class),
+        );
+
+        self::assertSame($content, $service->findContent(7, 'ar'));
+        self::assertSame($content, $service->getContentById(4));
+    }
+}

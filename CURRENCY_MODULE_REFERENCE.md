@@ -37,14 +37,29 @@ src/
 ├── Exception/     7 exceptions + interface     ← all extend maatify/exceptions
 ├── Repository/    5 repository contracts       ← Maatify\Currency\Repository
 │   └── Pdo/       4 PDO classes                ← SQL only, no business logic
-└── Service/       CurrencyQueryService, CurrencyCommandService
+└── Service/       2 service contracts + classes ← CurrencyCommandServiceInterface,
+│                                                  CurrencyQueryServiceInterface
 ```
+
+### Public Contracts
+
+- `Service\CurrencyCommandServiceInterface` — all currency and content mutations.
+- `Service\CurrencyQueryServiceInterface` — currency/content reads, dropdown reads, and decimal-places read.
+- `Repository\CurrencyCommandRepositoryInterface`, `CurrencyQueryReaderInterface`,
+  `CurrencyWriteScopeInterface`, `CurrencyDropdownQueryInterface`,
+  `CurrencyDecimalPlacesReaderInterface` — persistence boundaries.
+- `Contract\CurrencyFinancialUsageCheckerInterface` — Host-owned financial usage boundary.
+- `Exception\CurrencyExceptionInterface` — exception umbrella marker.
 
 ---
 
-## ⚠️ Rule: always use Services, not Repos directly
+## ⚠️ Rule: depend on the service interfaces
 
-Controllers must depend on the two **Services**. The repositories are infrastructure details.
+Controllers and consumers must depend on `CurrencyCommandServiceInterface` /
+`CurrencyQueryServiceInterface` (implemented by the two Services), not on
+concrete PDO repositories. Repositories implement their contracts and are
+infrastructure details; dropdown and decimal-places reads are exposed through
+`CurrencyQueryServiceInterface` as well as their direct read contracts.
 
 ---
 
@@ -116,6 +131,25 @@ findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
 getContentById(int $contentId): ?CurrencyContentDTO
 ```
 
+### Dropdown Reads
+
+```php
+dropdownFindById(int $id, ?string $languageCode = null): ?CurrencyDropdownItemDTO
+dropdownFindByCode(string $code, ?string $languageCode = null): ?CurrencyDropdownItemDTO
+dropdownListAll(?string $languageCode = null): CurrencyDropdownCollectionDTO
+dropdownListActive(?string $languageCode = null): CurrencyDropdownCollectionDTO
+// Exact content matching (NULL = unlocalized); no implicit language fallback.
+// Ordered by display_order ASC, id ASC. Returns only active currencies in dropdownListActive.
+```
+
+### Decimal Places Read
+
+```php
+decimalPlacesForCode(string $code): ?int
+// Delegates to CurrencyDecimalPlacesReaderInterface; null = unknown or not configured.
+// Independent of is_active; code compared after strtoupper(trim()).
+```
+
 ---
 
 ## CurrencyCommandService — Write Side
@@ -167,12 +201,11 @@ update(UpdateCurrencyCommand $command): CurrencyDTO
 ### Read contract by code
 
 ```php
-CurrencyDecimalPlacesReaderInterface::decimalPlacesForCode(string $code): ?int
+CurrencyQueryServiceInterface::decimalPlacesForCode(string $code): ?int
+// Delegates to CurrencyDecimalPlacesReaderInterface::decimalPlacesForCode().
 // null = unknown or not configured. Independent of is_active.
 // The code is compared after strtoupper(trim()).
 ```
-
-Bound by `CurrenciesBindings` to `PdoCurrencyDecimalPlacesReader`.
 
 ### Update Status
 
@@ -264,6 +297,23 @@ $dto->createdAt       // string
 $dto->updatedAt       // string|null
 
 $dto->jsonSerialize()  // array{id, currency_id, language_code, name, created_at, updated_at}
+```
+
+### CurrencyDropdownItemDTO / CurrencyDropdownCollectionDTO
+
+```php
+$item->id              // int
+$item->name            // string|null — exact-language content name; null when absent (no fallback)
+$item->code            // string
+$item->symbol          // string
+$item->isActive        // int
+$item->decimalPlaces   // int|null
+$item->languageCode    // string|null — exact content language requested (null = unlocalized)
+$item->hasContent()    // bool — ($name !== null)
+
+$item->jsonSerialize() // array{id, name, code, symbol, is_active, decimal_places, language_code}
+$collection->items     // list<CurrencyDropdownItemDTO>
+$collection->isEmpty() // bool
 ```
 
 ---

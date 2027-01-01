@@ -9,16 +9,16 @@ use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 
 /**
  * Immutable read-model for a currency translation row, always enriched
- * with language identity data from the LanguageCore package (`LanguageSearchReaderInterface`).
+ * with language identity data from the Host-provided `CurrencyLanguageDirectoryInterface`.
  *
  * Implements JsonSerializable — json_encode($dto) and json_encode($list)
  * both work directly without a manual .toArray() call in the controller.
  *
  * ── Listing behaviour ───────────────────────────────────────────────────
  *
- *  listTranslationsForCurrencyPaginated() takes the active languages from the LanguageCore
- *  package and merges the currency's translation rows by language id, so every active
- *  language is represented — including those without a translation row yet.
+ *  listTranslationsForCurrencyPaginated() takes the active languages from the Host-provided
+ *  `CurrencyLanguageDirectoryInterface` and merges the currency's translation rows by language id,
+ *  so every active language is represented — including those without a translation row yet.
  *
  *  When no translation exists for a language:
  *    $id             → null
@@ -31,9 +31,9 @@ use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
  *
  * ── Single-record lookups ────────────────────────────────────────────────
  *
- *  findTranslation() reads the translation row and the language (from the LanguageCore
- *  package) separately and only returns a DTO when the translation row actually exists and
- *  its language is in the registry (non-null translation fields guaranteed).
+ *  findTranslation() reads the translation row and the language (from the Host-provided
+ *  `CurrencyLanguageDirectoryInterface`) separately and only returns a DTO when the translation
+ *  row actually exists and the Host knows its language (non-null translation fields guaranteed).
  */
 final class CurrencyTranslationDTO implements JsonSerializable
 {
@@ -62,7 +62,7 @@ final class CurrencyTranslationDTO implements JsonSerializable
     // ------------------------------------------------------------------ //
 
     /**
-     * Hydrates from a row built by the reader from a LanguageCore language and, when it exists, the currency's
+     * Hydrates from a row built by the reader from a Host-provided language and, when it exists, the currency's
      * translation row:
      *   • listing — every active language, translation columns null when there is no translation row yet
      *   • single lookup (findTranslation) — only when the translation row exists and its language exists

@@ -22,7 +22,6 @@ final class SchemaFileContractTest extends TestCase
 {
     private const SCHEMA = 'schema/currency.sql';
     private const TABLES = ['maa_currency_currencies', 'maa_currency_currency_translations'];
-    private const DEPENDENCY_TABLES = ['maa_language_core_languages'];
 
     #[Test]
     public function schema_directory_has_the_canonical_file_and_the_readme(): void
@@ -95,18 +94,45 @@ final class SchemaFileContractTest extends TestCase
     }
 
     #[Test]
-    public function schema_references_only_owned_or_declared_dependency_tables(): void
+    public function schema_references_only_owned_tables(): void
     {
         $matches = [];
         preg_match_all('/REFERENCES\s+`([a-z0-9_]+)`/', $this->schema(), $matches);
 
-        $allowed = [...self::TABLES, ...self::DEPENDENCY_TABLES];
         self::assertNotSame([], $matches[1]);
         foreach ($matches[1] as $referenced) {
-            self::assertContains($referenced, $allowed, 'FK to a table outside the Package or its declared dependency: ' . $referenced);
+            self::assertContains($referenced, self::TABLES, 'FK to a table outside the Package: ' . $referenced);
         }
-        self::assertContains('maa_currency_currencies', $matches[1]);
-        self::assertContains('maa_language_core_languages', $matches[1]);
+        self::assertSame(['maa_currency_currencies'], $matches[1]);
+    }
+
+    #[Test]
+    public function language_id_is_a_host_provided_identity_without_a_foreign_key(): void
+    {
+        $translations = $this->tableBodies()['maa_currency_currency_translations'];
+
+        self::assertStringContainsString("`language_id` INT UNSIGNED NOT NULL", $translations);
+        self::assertStringContainsString("COMMENT 'Host-provided ID. No FK.'", $translations);
+        self::assertStringNotContainsString('maa_language_core', $this->schema());
+        self::assertStringNotContainsString('php-language-core', $this->schema());
+    }
+
+    #[Test]
+    public function package_has_no_language_core_dependency(): void
+    {
+        $composer = json_decode((string) file_get_contents(self::root() . '/composer.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($composer);
+        $require = $composer['require'] ?? [];
+        self::assertIsArray($require);
+        self::assertArrayNotHasKey('maatify/php-language-core', $require);
+
+        $scanned = 0;
+        foreach (self::files(self::root() . '/src', ['php']) as $file) {
+            $scanned++;
+            $source = (string) file_get_contents($file);
+            self::assertStringNotContainsString('Maatify\\LanguageCore', $source, $file . ' references LanguageCore');
+        }
+        self::assertGreaterThan(10, $scanned);
     }
 
     #[Test]

@@ -8,7 +8,6 @@
     "ext-pdo": "*",
     "ext-pdo_mysql": "*",
     "maatify/exceptions": "^1.1",
-    "maatify/php-language-core": ">=1.0.0-rc.1 <1.0.0-rc.2",
     "maatify/php-persistence": "^1.2"
   },
   "require-dev": {

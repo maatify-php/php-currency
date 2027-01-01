@@ -19,16 +19,13 @@
  * - Foreign keys:
  *     maa_currency_currency_translations.currency_id -> maa_currency_currencies.id
  *       ON DELETE CASCADE ON UPDATE CASCADE
- *     maa_currency_currency_translations.language_id -> maa_language_core_languages.id
- *       ON DELETE CASCADE ON UPDATE CASCADE
- *   `maa_language_core_languages` is owned by the required
- *   `maatify/php-language-core` Package; its schema is applied first. This
- *   file never creates or drops it. No FK and no JOIN to a Host table.
+ *   `language_id` is a Host-provided language identity stored only as a stable
+ *   external value. No FK and no JOIN to a Host table or to any language
+ *   package table; the Package never creates or drops Host tables.
  * - Charset/collation: utf8mb4 / utf8mb4_unicode_ci. `code` is matched
  *   case-insensitively by this collation; the Package stores uppercase codes.
- * - Install: apply this file once to a fresh database after the
- *   `maatify/php-language-core` schema. It creates tables only and defines
- *   no triggers, routines, or seed rows.
+ * - Install: apply this file once to a fresh database. It creates tables only
+ *   and defines no triggers, routines, or seed rows.
  * ========================================================== */
 
 CREATE TABLE `maa_currency_currencies` (
@@ -78,7 +75,7 @@ CREATE TABLE `maa_currency_currency_translations` (
         COMMENT 'Owning currency (maa_currency_currencies.id); deleted with its currency',
 
     `language_id` INT UNSIGNED NOT NULL
-        COMMENT 'Language identity (maa_language_core_languages.id) from the maatify/php-language-core registry',
+        COMMENT 'Host-provided ID. No FK.',
 
     `name`        VARCHAR(50)  NOT NULL
         COMMENT 'Localised currency name',
@@ -95,11 +92,6 @@ CREATE TABLE `maa_currency_currency_translations` (
     CONSTRAINT `fk_maa_currency_currency_translations_currency`
         FOREIGN KEY (`currency_id`)
             REFERENCES `maa_currency_currencies` (`id`)
-            ON DELETE CASCADE
-            ON UPDATE CASCADE,
-    CONSTRAINT `fk_maa_currency_currency_translations_language`
-        FOREIGN KEY (`language_id`)
-            REFERENCES `maa_language_core_languages` (`id`)
             ON DELETE CASCADE
             ON UPDATE CASCADE
 ) ENGINE=InnoDB

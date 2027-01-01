@@ -5,26 +5,26 @@ declare(strict_types=1);
 namespace Maatify\Currency\Repository\Pdo;
 
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\Currency\Contract\CurrencyLanguageDirectoryInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
+use Maatify\Currency\DTO\CurrencyLanguageDTO;
 use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
-use Maatify\LanguageCore\Management\Criteria\LanguageSearchCriteria;
-use Maatify\LanguageCore\Repository\LanguageSearchReaderInterface;
 use PDO;
 use PDOStatement;
 
 final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 {
     /**
-     * Currency reads on the package tables (`maa_currency_currencies`, `maa_currency_currency_translations`). The language side of the translation
-     * reads (which languages exist, their code and name, the active ones) comes from the LanguageCore package:
-     * `$languageSearch` for the paged translation list and for `findTranslation` (`getById`). The reader never
-     * reads the package tables; it merges the two sides by language id in PHP and builds every
-     * `CurrencyTranslationDTO` through `CurrencyTranslationDTO::fromRow()` with the same keys.
+     * Currency reads on the package tables (`maa_currency_currencies`, `maa_currency_currency_translations`).
+     * The language side of the translation reads (which languages exist, their code and name, the active ones)
+     * comes from the Host-provided `CurrencyLanguageDirectoryInterface`; the Package never reads a Host language
+     * table or depends on a language package. The reader merges the two sides by language id in PHP and builds
+     * every `CurrencyTranslationDTO` through `CurrencyTranslationDTO::fromRow()` with the same keys.
      */
     public function __construct(
         private readonly PDO $pdo,
-        private readonly LanguageSearchReaderInterface $languageSearch,
+        private readonly CurrencyLanguageDirectoryInterface $languages,
     ) {}
 
     // ================================================================== //
@@ -244,9 +244,10 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     /**
      * {@inheritDoc}
      *
-     * Two reads: the currency's translation row (from `maa_currency_currency_translations`) and the language (from the LanguageCore
-     * package, `LanguageSearchReaderInterface::getById`). Returns `null` when there is no translation row, and also
-     * when the language is not in the package registry; a language that exists is enough, active or not.
+     * Two reads: the currency's translation row (from `maa_currency_currency_translations`) and the language (from
+     * the Host-provided `CurrencyLanguageDirectoryInterface::findLanguageById()`). Returns `null` when there is no
+     * translation row, and also when the Host does not know that language id; a language that exists is enough,
+     * active or not.
      */
     public function findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO
     {
@@ -263,9 +264,9 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             return null;
         }
 
-        // The language comes from the package; a translation row of a language that is not in the registry is not
-        // returned (the same rule the former join on the language table applied).
-        $language = $this->languageSearch->getById($languageId);
+        // The language comes from the Host-provided directory; a translation row of a language the Host does not
+        // know is not returned.
+        $language = $this->languages->findLanguageById($languageId);
 
         return $language === null ? null : CurrencyTranslationDTO::fromRow([
             ...$row,
@@ -327,21 +328,39 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             }
         }
 
-        // ── The languages come from the package (active ones only); merged by language id ──
-        $kept     = [];
-        $criteria = $this->languageCriteria($columnFilters, null);
-        if ($criteria !== null) {
-            $textMatches = [];
-            if ($globalTerm !== null) {
-                foreach ($this->languageSearch->search($this->languageCriteria($columnFilters, $globalTerm) ?? $criteria) as $language) {
-                    $textMatches[$language->id] = true;
-                }
-            }
+        // ── Active languages come from the Host-provided directory; merged by language id ──
+        $activeLanguages = $this->languages->listActiveLanguages();
+        usort(
+            $activeLanguages,
+            static fn (CurrencyLanguageDTO $a, CurrencyLanguageDTO $b): int => $a->id <=> $b->id,
+        );
 
-            foreach ($this->languageSearch->search($criteria) as $language) {
+        $languageIdFilter = isset($columnFilters['language_id']) ? (int) $columnFilters['language_id'] : null;
+        $codeFilter       = isset($columnFilters['language_code']) ? (string) $columnFilters['language_code'] : '';
+        $nameFilter       = isset($columnFilters['language_name']) ? (string) $columnFilters['language_name'] : '';
+
+        $kept = [];
+        if ($languageIdFilter === null || $languageIdFilter >= 1) {
+            foreach ($activeLanguages as $language) {
+                if ($languageIdFilter !== null && $language->id !== $languageIdFilter) {
+                    continue;
+                }
+
+                if ($codeFilter !== '' && stripos($language->code, $codeFilter) === false) {
+                    continue;
+                }
+
+                if ($nameFilter !== '' && stripos($language->name, $nameFilter) === false) {
+                    continue;
+                }
+
                 $translation = $translations[$language->id] ?? null;
 
-                if ($globalTerm !== null && !isset($textMatches[$language->id]) && !($translation !== null && $this->matched($translation, 'm_global'))) {
+                if ($globalTerm !== null
+                    && stripos($language->code, $globalTerm) === false
+                    && stripos($language->name, $globalTerm) === false
+                    && !($translation !== null && $this->matched($translation, 'm_global'))
+                ) {
                     continue;
                 }
 
@@ -380,39 +399,10 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             'pagination' => [
                 'page'     => $page,
                 'per_page' => $limit,
-                'total'    => $this->languageSearch->count(new LanguageSearchCriteria(isActive: true)),
+                'total'    => count($activeLanguages),
                 'filtered' => count($kept),
             ],
         ];
-    }
-
-    /**
-     * The package filter for the language side of the request, or `null` when it can match no language (an id below
-     * 1). An empty code or name term filtered nothing before (`LIKE '%%'`), so it filters nothing now.
-     *
-     * @param array<string, int|string> $columnFilters
-     */
-    private function languageCriteria(array $columnFilters, ?string $text): ?LanguageSearchCriteria
-    {
-        $ids = [];
-        if (isset($columnFilters['language_id'])) {
-            $id = (int) $columnFilters['language_id'];
-            if ($id < 1) {
-                return null;
-            }
-            $ids = [$id];
-        }
-
-        $code = isset($columnFilters['language_code']) ? (string) $columnFilters['language_code'] : '';
-        $name = isset($columnFilters['language_name']) ? (string) $columnFilters['language_name'] : '';
-
-        return new LanguageSearchCriteria(
-            ids: $ids,
-            codeContains: $code !== '' ? $code : null,
-            nameContains: $name !== '' ? $name : null,
-            text: $text,
-            isActive: true,
-        );
     }
 
     // ================================================================== //

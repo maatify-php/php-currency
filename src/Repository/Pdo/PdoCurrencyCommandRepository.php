@@ -17,7 +17,6 @@ use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyExceptionInterface;
-use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Exception\CurrencyTranslationNotFoundException;
@@ -34,7 +33,8 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
      * @param CurrencyQueryReaderInterface $queryReader  Injected for translation read-back
      *                                                   after upsert — avoids duplicating
      *                                                   the translation read (and the language
-     *                                                   lookup through LanguageCore) of the query reader.
+     *                                                   lookup through the host language directory)
+     *                                                   of the query reader.
      */
     public function __construct(
         private PDO                          $pdo,
@@ -214,11 +214,6 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':update_name' => $command->translatedName,
             ]);
         } catch (\PDOException $e) {
-            // MySQL 1452: FK violation on language_id — language does not exist.
-            // currency_id FK is already guarded by CurrencyCommandService::assertExists().
-            if ($this->isForeignKeyViolation($e)) {
-                throw CurrencyInvalidArgumentException::invalidLanguageId($command->languageId);
-            }
             throw CurrencyPersistenceException::fromPdoException($e);
         }
 
@@ -285,7 +280,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     private function fetchTranslationOrFail(int $currencyId, int $languageId): CurrencyTranslationDTO
     {
         // Delegate to the query reader — it owns reading the translation row and taking the
-        // language from the LanguageCore package, so we never duplicate that here.
+        // language from the Host-provided language directory, so we never duplicate that here.
         $dto = $this->queryReader->findTranslation($currencyId, $languageId);
 
         if ($dto === null) {
@@ -313,15 +308,5 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     {
         return $e->getCode() === '23000'
                && str_contains($e->getMessage(), '1062');
-    }
-
-    /**
-     * Returns true when the PDOException is MySQL error 1452 (FK constraint fails).
-     * Used to translate a missing foreign key reference into a domain validation error.
-     */
-    private function isForeignKeyViolation(\PDOException $e): bool
-    {
-        return $e->getCode() === '23000'
-               && str_contains($e->getMessage(), '1452');
     }
 }

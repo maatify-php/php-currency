@@ -20,25 +20,9 @@ asset.
   intended runtime. Driver availability alone does not establish database
   support.
 
-## Prerequisite
-
-`maatify/currency` depends on `maatify/php-language-core` at runtime, and
-`maa_currency_currency_translations.language_id` references
-`maa_language_core_languages.id`. That table is owned by
-`maatify/php-language-core`; install its schema first from that package's own
-schema file:
-
-```bash
-mysql --user=<user> --password --database=<fresh_database> \
-  < vendor/maatify/php-language-core/schema/schema.language_core.sql
-```
-
-`maatify/currency` never creates or drops LanguageCore tables.
-
 ## Install
 
-Apply the file to the same empty database after the LanguageCore schema, using
-a credential that may create tables:
+Apply the file to an empty database using a credential that may create tables:
 
 ```bash
 mysql --user=<user> --password --database=<fresh_database> < schema/currency.sql
@@ -68,10 +52,9 @@ Creation order follows foreign-key dependency.
 - **Translations.** `(currency_id, language_id)` is unique; the translation
   table cannot hold two names for the same pair.
 - **Foreign keys.** `currency_id` references `maa_currency_currencies(id)` with
-  `ON DELETE CASCADE ON UPDATE CASCADE`. `language_id` references the
-  dependency-owned kernel table `maa_language_core_languages(id)` with
-  `ON DELETE CASCADE ON UPDATE CASCADE`. There is no foreign key and no JOIN
-  to a Host application table.
+  `ON DELETE CASCADE ON UPDATE CASCADE`. `language_id` is a Host-provided
+  language identity stored only as a stable external value: there is no foreign
+  key and no JOIN to a Host table or to any language package table.
 - **Ordering.** `display_order` is the single global sequence over
   `maa_currency_currencies`; the Package assigns and moves it through the
   shared `maatify/php-persistence` Ordering API inside `create()` and
@@ -85,10 +68,11 @@ Creation order follows foreign-key dependency.
 
 ## What the schema does not prove
 
-The DDL cannot establish invariants that need application logic or the
-LanguageCore contract: ISO 4217 code shape, uniqueness checks performed before
-insert (the unique key remains the final guard), translation read-back through
-`LanguageSearchReaderInterface`, usage-locked changes
+The DDL cannot establish invariants that need application logic or the Host's
+language contract: ISO 4217 code shape, uniqueness checks performed before
+insert (the unique key remains the final guard), language identity validity or
+activation (owned by the Host and exposed through
+`CurrencyLanguageDirectoryInterface`), usage-locked changes
 (`CurrencyFinancialUsageCheckerInterface`), and lock serialization around
 currency updates and orders. Those are application invariants documented in the
 Package Reference.

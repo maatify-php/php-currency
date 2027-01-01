@@ -22,10 +22,10 @@ use Maatify\Currency\DTO\CurrencyTranslationDTO;
  *
  * ── Translation listing (admin) ──────────────────────────────────────────
  *
- *  listTranslationsForCurrencyPaginated() takes the active languages from the LanguageCore package
- *  and merges the currency's translation rows by language id, so every active language is
- *  represented, including those without a translation row. The DTO's $translatedName is null for untranslated
- *  languages — callers use this to render "Add translation".
+ *  listTranslationsForCurrencyPaginated() takes the active languages from the Host-provided
+ *  `CurrencyLanguageDirectoryInterface` and merges the currency's translation rows by language id, so every
+ *  active language is represented, including those without a translation row. The DTO's $translatedName is null
+ *  for untranslated languages — callers use this to render "Add translation".
  *  All admin translation queries use the paginated form.
  */
 interface CurrencyQueryReaderInterface
@@ -77,16 +77,16 @@ interface CurrencyQueryReaderInterface
      * Returns the translation row enriched with language identity, or null
      * if no translation exists for the given (currency_id, language_id) pair.
      *
-     * Two reads: the currency's translation row and the language (taken from the LanguageCore package registry); `null`
-     * when there is no translation row or the language is not in the registry (active or not is not checked). The
-     * returned DTO has no null translation fields.
+     * Two reads: the currency's translation row and the language from the Host-provided
+     * `CurrencyLanguageDirectoryInterface`; `null` when there is no translation row or the Host does not know that
+     * language id (active or not is not checked). The returned DTO has no null translation fields.
      * Use this to distinguish a real translation from a COALESCE fallback.
      */
     public function findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO;
 
     /**
-     * Returns ALL active languages (taken from the LanguageCore package) merged by language id with the currency's
-     * translation rows. Languages without a translation row have $dto->translatedName === null.
+     * Returns ALL active languages from the Host-provided `CurrencyLanguageDirectoryInterface` merged by language
+     * id with the currency's translation rows. Languages without a translation row have $dto->translatedName === null.
      *
      * Paginated, searchable, filterable — standard admin query pattern.
      *

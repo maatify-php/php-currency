@@ -3,16 +3,14 @@
 > **Namespace:** `Maatify\Currency`
 > **Composer:** `maatify/currency`
 > **PHP:** 8.4+
-> **Dependencies:** `maatify/exceptions`, `psr/container`, and the LanguageCore Management read contract (`Maatify\LanguageCore\Repository\LanguageSearchReaderInterface`) for the translation list and `findTranslation`
+> **Dependencies:** `maatify/exceptions` and `maatify/php-persistence`. Language identity is Host-owned and supplied through the Host-provided `CurrencyLanguageDirectoryInterface`; the Package has no dependency on a language package or Host language table.
 
 ---
 
 ## Setup
 
 ```bash
-# 1. Database — install the maatify/php-language-core schema first (fresh database),
-#    then the currency schema (see schema/README.md)
-mysql -u root -p db_name < vendor/maatify/php-language-core/schema/schema.language_core.sql
+# 1. Database — apply the package-owned currency schema (see schema/README.md)
 mysql -u root -p db_name < schema/currency.sql
 
 # 2. DI Container (Slim 4 / PHP-DI)
@@ -33,8 +31,9 @@ Source Topology: Single Capability
 ```
 src/
 ├── Command/       5 command objects            ← immutable data carriers
-├── Contract/      CurrencyFinancialUsageCheckerInterface ← host-owned boundary
-├── DTO/           CurrencyDTO, CurrencyTranslationDTO,
+├── Contract/      2 host-owned boundaries      ← CurrencyFinancialUsageCheckerInterface,
+│                                                  CurrencyLanguageDirectoryInterface
+├── DTO/           CurrencyDTO, CurrencyTranslationDTO, CurrencyLanguageDTO,
 │                  CurrencyDropdownItemDTO, CurrencyDropdownCollectionDTO
 ├── Exception/     6 exceptions + interface     ← all extend maatify/exceptions
 ├── Repository/    5 repository contracts       ← Maatify\Currency\Repository
@@ -106,9 +105,35 @@ listTranslationsPaginated(
 //   'has_translation'  ('1'|'0') — filter translated / untranslated
 
 // Check a specific (currency, language) pair
-// Returns null if no translation exists yet (use to detect vs COALESCE fallback)
+// Returns null if no translation exists yet or the Host language directory does not know languageId
+// (use to detect vs COALESCE fallback)
 findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO
 ```
+
+### Host-Provided Language Boundary
+
+Language identity and activation are owned by the Host; the Package has no
+dependency on a language package or Host language table and stores no language
+registry. Bind an implementation of `CurrencyLanguageDirectoryInterface`:
+
+```php
+interface CurrencyLanguageDirectoryInterface
+{
+    /** @return list<CurrencyLanguageDTO> active languages, ordered by ascending id */
+    public function listActiveLanguages(): array;
+
+    /** Returns one language by id (active or inactive), or null when unknown. */
+    public function findLanguageById(int $languageId): ?CurrencyLanguageDTO;
+}
+
+// CurrencyLanguageDTO: { id: int, code: string, name: string }
+```
+
+`listTranslationsPaginated()` merges these active languages with the currency's
+translation rows and returns an empty list when the Host has no active
+languages. `findTranslation()` returns `null` when the Host does not know the
+language id. The Host owns language identity validation when writing a
+translation with `upsertTranslation()`.
 
 ---
 
@@ -265,7 +290,7 @@ All exceptions implement `CurrencyExceptionInterface` and extend `maatify/except
 | `CurrencyNotFoundException` | NotFound | 404 | Currency id / code not found |
 | `CurrencyTranslationNotFoundException` | NotFound | 404 | Translation row not found after upsert (infrastructure guard) |
 | `CurrencyCodeAlreadyExistsException` | Conflict | 409 | Duplicate ISO 4217 code on create or update |
-| `CurrencyInvalidArgumentException` | Validation | 400 | `newOrder < 1` · invalid `languageId` (FK not found) · bad DTO field type |
+| `CurrencyInvalidArgumentException` | Validation | 400 | `newOrder < 1` · bad DTO field type |
 | `CurrencyPrecisionLockedException` | Validation | 400 | `code` or an already configured `decimal_places` changed on a currency used financially (or no usage checker bound) |
 | `CurrencyPersistenceException` | System | 500 | PDO prepare failure · unexpected column type · DI container mismatch |
 
@@ -283,7 +308,7 @@ catch (CurrencyNotFoundException $e) { ... }
 
 ```
 listTranslations($currencyId)
-└── active languages from the LanguageCore package (LanguageSearchReaderInterface, ordered by id),
+└── active languages from the Host-provided CurrencyLanguageDirectoryInterface (ordered by id),
     merged by language_id with this currency's maa_currency_currency_translations rows (a language without one
     shows null translation columns)
 
@@ -309,14 +334,6 @@ maa_currency_currencies              -- ISO 4217 code, symbol, decimal_places (0
 maa_currency_currency_translations   -- one row per (currency_id, language_id) pair
 ```
 
-Prerequisite, owned by `maatify/php-language-core` and applied first from its
-own schema (`schema/schema.language_core.sql` in that package):
-
-```sql
-maa_language_core_languages          -- kernel-grade identity referenced by language_id
-maa_language_core_language_settings  -- UI-only presentation settings (not referenced here)
-```
-
 Key constraints:
 
 ```sql
@@ -324,5 +341,9 @@ maa_currency_currencies.code              UNIQUE
 maa_currency_currencies.decimal_places    CHECK (NULL or 0..4)
 maa_currency_currency_translations.(currency_id, language_id)  UNIQUE
 fk_maa_currency_currency_translations_currency  ON DELETE CASCADE
-fk_maa_currency_currency_translations_language  ON DELETE CASCADE
 ```
+
+`maa_currency_currency_translations.language_id` is a Host-provided language
+identity with no foreign key and no JOIN to a Host table. The Package schema
+creates only its own two tables; it does not create, read, or drop a language
+table.

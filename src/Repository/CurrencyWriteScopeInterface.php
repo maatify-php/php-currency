@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Contract;
+namespace Maatify\Currency\Repository;
 
 use Closure;
 use Maatify\Currency\DTO\CurrencyDTO;

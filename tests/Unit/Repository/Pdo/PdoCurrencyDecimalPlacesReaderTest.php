@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Tests\Unit\Infrastructure;
+namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
-use Maatify\Currency\Infrastructure\Repository\PdoCurrencyDecimalPlacesReader;
+use Maatify\Currency\Repository\Pdo\PdoCurrencyDecimalPlacesReader;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -13,8 +13,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Statement-level behaviour of the read contract. The same contract against a
- * real database is covered by tests/admin/Integration/Currency.
+ * Statement-level behaviour of the read contract.
  */
 #[CoversClass(PdoCurrencyDecimalPlacesReader::class)]
 final class PdoCurrencyDecimalPlacesReaderTest extends TestCase

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Service;
 
-use Maatify\Currency\Contract\CurrencyQueryReaderInterface;
+use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyNotFoundException;

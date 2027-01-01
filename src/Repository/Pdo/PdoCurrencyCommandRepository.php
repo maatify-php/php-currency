@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Maatify\Currency\Infrastructure\Repository;
+namespace Maatify\Currency\Repository\Pdo;
 
 use Closure;
 use Maatify\Currency\Command\CreateCurrencyCommand;
@@ -10,9 +10,9 @@ use Maatify\Currency\Command\DeleteCurrencyTranslationCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
 use Maatify\Currency\Command\UpsertCurrencyTranslationCommand;
-use Maatify\Currency\Contract\CurrencyCommandRepositoryInterface;
-use Maatify\Currency\Contract\CurrencyQueryReaderInterface;
-use Maatify\Currency\Contract\CurrencyWriteScopeInterface;
+use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
+use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\Currency\Repository\CurrencyWriteScopeInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;

@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Service;
 
-use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
-use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
+use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 
 /**
  * Read-side service.
  *
- * All public methods accept an optional $languageId:
- *   null → base name only, translatedName is null in the DTO.
- *   int  → COALESCE join: translatedName is always a non-null string.
+ * All public currency read methods accept an optional `$languageCode`:
+ *   null   → exact unlocalized content identity (`language_code IS NULL`).
+ *   string → exact-language content identity (`language_code = $languageCode`).
+ * No implicit language fallback is performed; `CurrencyDTO::$name` is null
+ * when the exact content row is absent and the Host applies its own policy.
  */
 final class CurrencyQueryService
 {
@@ -43,14 +45,14 @@ final class CurrencyQueryService
         int     $perPage       = 20,
         ?string $globalSearch  = null,
         array   $columnFilters = [],
-        ?int    $languageId    = null,
+        ?string $languageCode  = null,
     ): array {
         return $this->reader->listCurrencies(
             $page,
             $perPage,
             $globalSearch,
             $columnFilters,
-            $languageId,
+            $languageCode,
         );
     }
 
@@ -61,9 +63,9 @@ final class CurrencyQueryService
     /**
      * @return list<CurrencyDTO>
      */
-    public function activeList(?int $languageId = null): array
+    public function activeList(?string $languageCode = null): array
     {
-        return $this->reader->listActiveCurrencies($languageId);
+        return $this->reader->listActiveCurrencies($languageCode);
     }
 
     // ------------------------------------------------------------------ //
@@ -73,9 +75,9 @@ final class CurrencyQueryService
     /**
      * @throws CurrencyNotFoundException
      */
-    public function getById(int $id, ?int $languageId = null): CurrencyDTO
+    public function getById(int $id, ?string $languageCode = null): CurrencyDTO
     {
-        $dto = $this->reader->findById($id, $languageId);
+        $dto = $this->reader->findById($id, $languageCode);
         if ($dto === null) {
             throw CurrencyNotFoundException::withId($id);
         }
@@ -86,9 +88,9 @@ final class CurrencyQueryService
     /**
      * @throws CurrencyNotFoundException
      */
-    public function getByCode(string $code, ?int $languageId = null): CurrencyDTO
+    public function getByCode(string $code, ?string $languageCode = null): CurrencyDTO
     {
-        $dto = $this->reader->findByCode($code, $languageId);
+        $dto = $this->reader->findByCode($code, $languageCode);
         if ($dto === null) {
             throw CurrencyNotFoundException::withCode($code);
         }
@@ -97,25 +99,35 @@ final class CurrencyQueryService
     }
 
     // ------------------------------------------------------------------ //
-    //  Translation management (admin)
+    //  Content management (admin)
     // ------------------------------------------------------------------ //
 
     /**
-     * Returns the raw translation row, or null if none exists yet.
-     * Use this to distinguish a real translation from a COALESCE fallback.
+     * Returns the exact content row for `(currencyId, languageCode)`, or null
+     * when absent. A null `languageCode` is the unlocalized identity. No
+     * fallback to another language is performed.
      */
-    public function findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO
+    public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
     {
-        return $this->reader->findTranslation($currencyId, $languageId);
+        return $this->reader->findContent($currencyId, $languageCode);
     }
 
     /**
-     * Paginated, searchable, filterable translation list for admin screens.
-     * Returns all active languages — including those without a translation row.
+     * Returns one content row by its own identity, or null when absent.
+     */
+    public function getContentById(int $contentId): ?CurrencyContentDTO
+    {
+        return $this->reader->findContentById($contentId);
+    }
+
+    /**
+     * Paginated, searchable, filterable content list for one currency.
+     * Returns only stored content rows (unlocalized and/or exact-language);
+     * the Host owns language availability and fallback policy.
      *
      * @param  array<string, int|string> $columnFilters
      * @return array{
-     *     data:       list<CurrencyTranslationDTO>,
+     *     data:       list<CurrencyContentDTO>,
      *     pagination: array{
      *         page:     int,
      *         per_page: int,
@@ -124,14 +136,14 @@ final class CurrencyQueryService
      *     }
      * }
      */
-    public function listTranslationsPaginated(
+    public function listContentsPaginated(
         int     $currencyId,
         int     $page          = 1,
         int     $perPage       = 20,
         ?string $globalSearch  = null,
         array   $columnFilters = [],
     ): array {
-        return $this->reader->listTranslationsForCurrencyPaginated(
+        return $this->reader->listContentsForCurrencyPaginated(
             $currencyId,
             $page,
             $perPage,

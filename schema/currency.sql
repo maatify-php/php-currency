@@ -3,25 +3,29 @@
  * ----------------------------------------------------------
  * Tables (prefix `maa_currency_`, Package Building §6):
  *   1) maa_currency_currencies
- *   2) maa_currency_currency_translations
+ *   2) maa_currency_currency_contents
  *
  * Policies
  * - Primary key: every table has `PRIMARY KEY (id)`.
- * - Soft delete: none. The Package has no currency delete operation;
- *   a currency is hidden with `is_active = 0`. A translation row can be
- *   removed explicitly through `deleteTranslation()`.
+ * - Soft delete: none. The Package has no currency or content soft-delete
+ *   operation; a currency is hidden with `is_active = 0`. A content row can
+ *   be removed explicitly through the package command.
  * - Display order: `maa_currency_currencies.display_order`, lower = earlier
  *   (one global sequence, no scope column), assigned and moved by the
  *   Package through the maatify/php-persistence Ordering API.
  * - Uniqueness: one row per ISO 4217 `code` (case-insensitive under the
- *   column collation, stored uppercase by the Package); one translation row
- *   per (`currency_id`, `language_id`).
+ *   column collation, stored uppercase by the Package); one content row per
+ *   (`currency_id`, `language_code`) where a NULL `language_code` is the
+ *   single unlocalized Content identity and a non-NULL value is an exact
+ *   language Content identity. The collation-equivalent identity digest keeps
+ *   NULL separate from every non-NULL language.
  * - Foreign keys:
- *     maa_currency_currency_translations.currency_id -> maa_currency_currencies.id
+ *     maa_currency_currency_contents.currency_id -> maa_currency_currencies.id
  *       ON DELETE CASCADE ON UPDATE CASCADE
- *   `language_id` is a Host-provided language identity stored only as a stable
+ *   `language_code` is Host-owned language identity stored only as a stable
  *   external value. No FK and no JOIN to a Host table or to any language
- *   package table; the Package never creates or drops Host tables.
+ *   package table; the Package owns only its two tables and performs no
+ *   implicit language fallback.
  * - Charset/collation: utf8mb4 / utf8mb4_unicode_ci. `code` is matched
  *   case-insensitively by this collation; the Package stores uppercase codes.
  * - Install: apply this file once to a fresh database. It creates tables only
@@ -34,9 +38,6 @@ CREATE TABLE `maa_currency_currencies` (
 
     `code`           CHAR(3)          NOT NULL
         COMMENT 'ISO 4217 currency code (USD, QAR, EUR); stored uppercase; unique under the column collation',
-
-    `name`           VARCHAR(50)      NOT NULL
-        COMMENT 'Base currency name (English or the default locale)',
 
     `symbol`         VARCHAR(10)      NOT NULL
         COMMENT 'ISO 4217 currency symbol (for example $ or EUR); never translated',
@@ -65,31 +66,44 @@ CREATE TABLE `maa_currency_currencies` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
-  COMMENT='ISO 4217 currency catalog with base names, minor units, and display ordering';
+  COMMENT='ISO 4217 currency catalog with symbols, minor units, and display ordering';
 
-CREATE TABLE `maa_currency_currency_translations` (
-    `id`          INT UNSIGNED NOT NULL AUTO_INCREMENT
-        COMMENT 'Internal numeric translation identity',
+CREATE TABLE `maa_currency_currency_contents` (
+    `id`                     INT UNSIGNED NOT NULL AUTO_INCREMENT
+        COMMENT 'Internal numeric currency content identity',
 
-    `currency_id` INT UNSIGNED NOT NULL
+    `currency_id`            INT UNSIGNED NOT NULL
         COMMENT 'Owning currency (maa_currency_currencies.id); deleted with its currency',
 
-    `language_id` INT UNSIGNED NOT NULL
-        COMMENT 'Host-provided ID. No FK.',
+    `language_code`          VARCHAR(16)  NULL
+        COMMENT 'Nullable language identity: NULL is unlocalized Content; non-NULL is exact-language Content; Host owns semantic language support, fallback, and locale policy',
 
-    `name`        VARCHAR(50)  NOT NULL
-        COMMENT 'Localised currency name',
+    `language_code_identity` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin
+        GENERATED ALWAYS AS (
+            COALESCE(SHA2(TRIM(TRAILING WEIGHT_STRING(_utf8mb4' ' COLLATE utf8mb4_unicode_ci) FROM WEIGHT_STRING(`language_code` COLLATE utf8mb4_unicode_ci)), 256), 'N')
+        ) STORED
+        COMMENT 'Collation-equivalent language identity; NULL is identified separately as N',
 
-    `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    `name`                   VARCHAR(50)  NOT NULL
+        COMMENT 'Unlocalized or exact-language currency name; stored text, never trimmed by the schema',
+
+    `created_at`             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
         COMMENT 'Creation timestamp',
 
-    `updated_at`  DATETIME     NULL ON UPDATE CURRENT_TIMESTAMP
+    `updated_at`             DATETIME     NULL ON UPDATE CURRENT_TIMESTAMP
         COMMENT 'Last update timestamp, NULL until the first update',
 
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_maa_currency_currency_translations_pair` (`currency_id`, `language_id`),
-    KEY `idx_maa_currency_currency_translations_language` (`language_id`),
-    CONSTRAINT `fk_maa_currency_currency_translations_currency`
+    UNIQUE KEY `uq_maa_currency_currency_contents_identity` (`currency_id`, `language_code_identity`),
+    KEY `idx_maa_currency_currency_contents_language` (`language_code`),
+    CONSTRAINT `chk_maa_currency_currency_contents_language_code` CHECK (
+        `language_code` IS NULL
+        OR (CHAR_LENGTH(TRIM(`language_code`)) > 0 AND CHAR_LENGTH(`language_code`) <= 16)
+    ),
+    CONSTRAINT `chk_maa_currency_currency_contents_name` CHECK (
+        CHAR_LENGTH(TRIM(`name`)) > 0 AND CHAR_LENGTH(`name`) <= 50
+    ),
+    CONSTRAINT `fk_maa_currency_currency_contents_currency`
         FOREIGN KEY (`currency_id`)
             REFERENCES `maa_currency_currencies` (`id`)
             ON DELETE CASCADE
@@ -97,4 +111,4 @@ CREATE TABLE `maa_currency_currency_translations` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
-  COMMENT='Localised currency names per language with base-name fallback';
+  COMMENT='Unlocalized and exact-language currency names keyed by currency and nullable language identity';

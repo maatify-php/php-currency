@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace Maatify\Currency\Service;
 
 use Maatify\Currency\Command\CreateCurrencyCommand;
-use Maatify\Currency\Command\DeleteCurrencyTranslationCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
-use Maatify\Currency\Command\UpsertCurrencyTranslationCommand;
+use Maatify\Currency\Command\CreateCurrencyContentCommand;
+use Maatify\Currency\Command\DeleteCurrencyContentCommand;
+use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
 use Maatify\Currency\Contract\CurrencyFinancialUsageCheckerInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use Maatify\Currency\Repository\CurrencyWriteScopeInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
-use Maatify\Currency\DTO\CurrencyTranslationDTO;
+use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
+use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
@@ -48,15 +50,11 @@ final class CurrencyCommandService
         $code = strtoupper($command->code);
         $this->assertCodeIsUnique($code, excludeId: null);
 
-        // display_order = 0 means "append to end".
-        // The repository handles auto-assignment atomically via an INSERT … SELECT
-        // MAX subquery, so no race condition between reading MAX and inserting.
         return $this->commandRepo->create(new CreateCurrencyCommand(
-            code:         $code,
-            name:         $command->name,
-            symbol:       $command->symbol,
+            code:          $code,
+            symbol:        $command->symbol,
             decimalPlaces: $command->decimalPlaces,
-            isActive:     $command->isActive,
+            isActive:      $command->isActive,
         ));
     }
 
@@ -95,11 +93,10 @@ final class CurrencyCommandService
         $this->assertRestrictedChangesAllowed($existing, $code, $command->decimalPlaces);
 
         return $this->commandRepo->update(new UpdateCurrencyCommand(
-            id:           $command->id,
-            code:         $code,
-            name:         $command->name,
-            symbol:       $command->symbol,
-            isActive:     $command->isActive,
+            id:            $command->id,
+            code:          $code,
+            symbol:        $command->symbol,
+            isActive:      $command->isActive,
             decimalPlaces: $command->decimalPlaces,
         ));
     }
@@ -138,32 +135,50 @@ final class CurrencyCommandService
     }
 
     // ================================================================== //
-    //  Translation CRUD
+    //  Content CRUD
     // ================================================================== //
 
     /**
-     * Saves (creates or updates) the localised name for a currency.
+     * Creates the unlocalized (null languageCode) or exact-language content
+     * row of an existing currency. The Host owns semantic language validation
+     * and fallback policy; a duplicate exact identity is refused by the
+     * repository with `CurrencyContentAlreadyExistsException`.
      *
      * @throws CurrencyNotFoundException  when the currency does not exist
      */
-    public function upsertTranslation(UpsertCurrencyTranslationCommand $command): CurrencyTranslationDTO
+    public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
     {
         $this->assertExists($command->currencyId);
 
-        return $this->commandRepo->upsertTranslation($command);
+        return $this->commandRepo->createContent($command);
     }
 
     /**
-     * Removes the localised name for a (currency, language) pair.
-     * After deletion, queries automatically return the COALESCE base-name fallback.
+     * Replaces the name of an existing content row.
      *
-     * @throws CurrencyNotFoundException  when the currency does not exist
+     * @throws CurrencyContentNotFoundException when the content row does not exist
      */
-    public function deleteTranslation(DeleteCurrencyTranslationCommand $command): void
+    public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
     {
-        $this->assertExists($command->currencyId);
+        if ($this->queryReader->findContentById($command->contentId) === null) {
+            throw CurrencyContentNotFoundException::withId($command->contentId);
+        }
 
-        $this->commandRepo->deleteTranslation($command);
+        return $this->commandRepo->updateContent($command);
+    }
+
+    /**
+     * Deletes an existing content row.
+     *
+     * @throws CurrencyContentNotFoundException when the content row does not exist
+     */
+    public function deleteContent(DeleteCurrencyContentCommand $command): void
+    {
+        if ($this->queryReader->findContentById($command->contentId) === null) {
+            throw CurrencyContentNotFoundException::withId($command->contentId);
+        }
+
+        $this->commandRepo->deleteContent($command);
     }
 
     // ================================================================== //

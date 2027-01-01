@@ -8,35 +8,28 @@ use JsonSerializable;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 
 /**
- * Immutable read-model for a single currency row.
+ * Immutable structural read-model for a single currency row, optionally
+ * enriched with the exact-language content name requested by the query.
  *
- * Implements JsonSerializable — json_encode($dto) and json_encode($list)
- * both work directly without a manual .toArray() call in the controller.
- *
- * ── Translation fields ──────────────────────────────────────────────────
- *
- *  $languageId      null  → query was executed without a language context;
- *                           $translatedName is also null.
- *
- *  $languageId      int   → query used LEFT JOIN + COALESCE:
- *                           $translatedName is ALWAYS a non-null string —
- *                           either the actual translation or the base name
- *                           as fallback. No null-check required by the caller.
+ * `name` is the content row for the exact requested `language_code` (a null
+ * language code requests the unlocalized `language_code IS NULL` content).
+ * The Package performs no implicit language fallback; when no content row
+ * exists for that exact identity, `name` is null and the Host decides any
+ * fallback policy.
  */
-final class CurrencyDTO implements JsonSerializable
+final readonly class CurrencyDTO implements JsonSerializable
 {
     public function __construct(
-        public readonly int     $id,
-        public readonly string  $code,
-        public readonly string  $name,
-        public readonly string  $symbol,
-        public readonly bool    $isActive,
-        public readonly int     $displayOrder,
-        public readonly string  $createdAt,
-        public readonly ?string $updatedAt,
-        public readonly ?string $translatedName,
-        public readonly ?int    $languageId,
-        public readonly ?int    $decimalPlaces = null,
+        public int     $id,
+        public string  $code,
+        public string  $symbol,
+        public bool    $isActive,
+        public int     $displayOrder,
+        public string  $createdAt,
+        public ?string $updatedAt,
+        public ?string $name = null,
+        public ?string $languageCode = null,
+        public ?int    $decimalPlaces = null,
     ) {}
 
     // ------------------------------------------------------------------ //
@@ -49,17 +42,16 @@ final class CurrencyDTO implements JsonSerializable
     public static function fromRow(array $row): self
     {
         return new self(
-            id:             self::int($row['id']),
-            code:           self::string($row['code']),
-            name:           self::string($row['name']),
-            symbol:         self::string($row['symbol']),
-            isActive:       self::bool($row['is_active']),
-            displayOrder:   self::int($row['display_order']),
-            createdAt:      self::string($row['created_at']),
-            updatedAt:      self::nullableString($row['updated_at'] ?? null),
-            translatedName: self::nullableString($row['translated_name'] ?? null),
-            languageId:     self::nullableInt($row['translation_language_id'] ?? null),
-            decimalPlaces:  self::nullableInt($row['decimal_places'] ?? null),
+            id:            self::int($row['id']),
+            code:          self::string($row['code']),
+            symbol:        self::string($row['symbol']),
+            isActive:      self::bool($row['is_active']),
+            displayOrder:  self::int($row['display_order']),
+            createdAt:     self::string($row['created_at']),
+            updatedAt:     self::nullableString($row['updated_at'] ?? null),
+            name:          self::nullableString($row['name'] ?? null),
+            languageCode:  self::nullableString($row['content_language_code'] ?? null),
+            decimalPlaces: self::nullableInt($row['decimal_places'] ?? null),
         );
     }
 
@@ -67,9 +59,10 @@ final class CurrencyDTO implements JsonSerializable
     //  Convenience
     // ------------------------------------------------------------------ //
 
-    public function displayName(): string
+    /** Returns true when an exact-language content row supplied the name. */
+    public function hasContent(): bool
     {
-        return $this->translatedName ?? $this->name;
+        return $this->name !== null;
     }
 
     // ------------------------------------------------------------------ //
@@ -78,33 +71,31 @@ final class CurrencyDTO implements JsonSerializable
 
     /**
      * @return array{
-     *     id:              int,
-     *     code:            string,
-     *     name:            string,
-     *     symbol:          string,
-     *     decimal_places:  int|null,
-     *     is_active:       bool,
-     *     display_order:   int,
-     *     created_at:      string,
-     *     updated_at:      string|null,
-     *     translated_name: string|null,
-     *     language_id:     int|null
+     *     id:             int,
+     *     code:           string,
+     *     symbol:         string,
+     *     decimal_places: int|null,
+     *     is_active:      bool,
+     *     display_order:  int,
+     *     created_at:     string,
+     *     updated_at:     string|null,
+     *     name:           string|null,
+     *     language_code:  string|null
      * }
      */
     public function jsonSerialize(): array
     {
         return [
-            'id'              => $this->id,
-            'code'            => $this->code,
-            'name'            => $this->name,
-            'symbol'          => $this->symbol,
-            'decimal_places'  => $this->decimalPlaces,
-            'is_active'       => $this->isActive,
-            'display_order'   => $this->displayOrder,
-            'created_at'      => $this->createdAt,
-            'updated_at'      => $this->updatedAt,
-            'translated_name' => $this->translatedName,
-            'language_id'     => $this->languageId,
+            'id'             => $this->id,
+            'code'           => $this->code,
+            'symbol'         => $this->symbol,
+            'decimal_places' => $this->decimalPlaces,
+            'is_active'      => $this->isActive,
+            'display_order'  => $this->displayOrder,
+            'created_at'     => $this->createdAt,
+            'updated_at'     => $this->updatedAt,
+            'name'           => $this->name,
+            'language_code'  => $this->languageCode,
         ];
     }
 

@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Maatify\Currency\Tests\Unit\Service;
 
 use Maatify\Currency\Command\CreateCurrencyCommand;
-use Maatify\Currency\Command\DeleteCurrencyTranslationCommand;
+use Maatify\Currency\Command\CreateCurrencyContentCommand;
+use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
-use Maatify\Currency\Command\UpsertCurrencyTranslationCommand;
+use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
 use Maatify\Currency\Contract\CurrencyFinancialUsageCheckerInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
-use Maatify\Currency\DTO\CurrencyTranslationDTO;
+use Maatify\Currency\DTO\CurrencyContentDTO;
+use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
 use Maatify\Currency\Service\CurrencyCommandService;
@@ -44,7 +46,7 @@ final class CurrencyCommandServiceTest extends TestCase
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
 
-        $service->create(new CreateCurrencyCommand('jpy', 'Yen', '¥', $precision));
+        $service->create(new CreateCurrencyCommand('jpy', '¥', $precision));
 
         self::assertCount(1, $repo->created);
         self::assertSame('JPY', $repo->created[0]->code);
@@ -68,7 +70,7 @@ final class CurrencyCommandServiceTest extends TestCase
 
         $this->expectException(CurrencyInvalidArgumentException::class);
         try {
-            $service->create(new CreateCurrencyCommand('XYZ', 'X', 'x', $precision));
+            $service->create(new CreateCurrencyCommand('XYZ', 'x', $precision));
         } finally {
             self::assertSame([], $repo->created);
         }
@@ -79,7 +81,7 @@ final class CurrencyCommandServiceTest extends TestCase
     {
         $this->expectException(\ArgumentCountError::class);
         /** @phpstan-ignore-next-line deliberately missing the required argument */
-        new CreateCurrencyCommand('XYZ', 'X', 'x');
+        new CreateCurrencyCommand('XYZ', 'x');
     }
 
     // ------------------------------------------------------------------ //
@@ -99,7 +101,7 @@ final class CurrencyCommandServiceTest extends TestCase
 
         $this->expectException(CurrencyInvalidArgumentException::class);
         try {
-            $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, $precision));
+            $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, $precision));
         } finally {
             self::assertSame([], $repo->updated);
         }
@@ -116,7 +118,7 @@ final class CurrencyCommandServiceTest extends TestCase
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', null)]), $checker);
 
-        $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 2));
+        $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 2));
 
         self::assertCount(1, $repo->updated);
         self::assertSame(2, $repo->updated[0]->decimalPlaces);
@@ -134,7 +136,7 @@ final class CurrencyCommandServiceTest extends TestCase
         );
 
         try {
-            $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 3));
+            $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 3));
             self::fail('Expected CurrencyPrecisionLockedException.');
         } catch (CurrencyPrecisionLockedException) {
             self::assertSame([], $repo->updated, 'the row must not change');
@@ -151,7 +153,7 @@ final class CurrencyCommandServiceTest extends TestCase
             new FakeUsageChecker(false),
         );
 
-        $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 3));
+        $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 3));
 
         self::assertSame(3, $repo->updated[0]->decimalPlaces);
     }
@@ -167,7 +169,7 @@ final class CurrencyCommandServiceTest extends TestCase
         );
 
         try {
-            $service->update(new UpdateCurrencyCommand(1, 'USX', 'US Dollar', '$', true, 2));
+            $service->update(new UpdateCurrencyCommand(1, 'USX', '$', true, 2));
             self::fail('Expected CurrencyPrecisionLockedException.');
         } catch (CurrencyPrecisionLockedException) {
             self::assertSame([], $repo->updated);
@@ -184,19 +186,19 @@ final class CurrencyCommandServiceTest extends TestCase
             new FakeUsageChecker(false),
         );
 
-        $service->update(new UpdateCurrencyCommand(1, 'usx', 'US Dollar', '$', true, 2));
+        $service->update(new UpdateCurrencyCommand(1, 'usx', '$', true, 2));
 
         self::assertSame('USX', $repo->updated[0]->code);
     }
 
     #[Test]
-    public function update_allowsNameAndSymbolChangesOnAUsedCurrency(): void
+    public function update_allowsSymbolChangesOnAUsedCurrency(): void
     {
         $checker = new FakeUsageChecker(true);
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), $checker);
 
-        $service->update(new UpdateCurrencyCommand(1, 'usd', 'Dollar', 'US$', false, 2));
+        $service->update(new UpdateCurrencyCommand(1, 'usd', 'US$', false, 2));
 
         self::assertCount(1, $repo->updated);
         self::assertSame(0, $checker->calls);
@@ -209,7 +211,7 @@ final class CurrencyCommandServiceTest extends TestCase
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), $checker);
 
-        $service->update(new UpdateCurrencyCommand(1, 'USD', 'Dollar', '$', true, null));
+        $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, null));
 
         self::assertNull($repo->updated[0]->decimalPlaces);
         self::assertSame(0, $checker->calls);
@@ -222,12 +224,12 @@ final class CurrencyCommandServiceTest extends TestCase
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), null);
 
         try {
-            $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 3));
+            $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 3));
             self::fail('precision change must be refused without a checker');
         } catch (CurrencyPrecisionLockedException) {
         }
         try {
-            $service->update(new UpdateCurrencyCommand(1, 'USX', 'US Dollar', '$', true, 2));
+            $service->update(new UpdateCurrencyCommand(1, 'USX', '$', true, 2));
             self::fail('code change must be refused without a checker');
         } catch (CurrencyPrecisionLockedException) {
         }
@@ -241,7 +243,7 @@ final class CurrencyCommandServiceTest extends TestCase
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', null)]), null);
 
-        $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 2));
+        $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 2));
 
         self::assertCount(1, $repo->updated);
     }
@@ -257,7 +259,7 @@ final class CurrencyCommandServiceTest extends TestCase
         );
 
         try {
-            $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 3));
+            $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 3));
             self::fail('a failing usage check must abort the update');
         } catch (\RuntimeException) {
         }
@@ -272,10 +274,95 @@ final class CurrencyCommandServiceTest extends TestCase
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), $checker);
 
-        $service->update(new UpdateCurrencyCommand(1, 'USD', 'US Dollar', '$', true, 2));
+        $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 2));
 
         self::assertCount(1, $repo->updated);
         self::assertSame(0, $checker->calls);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  content CRUD
+    // ------------------------------------------------------------------ //
+
+    #[Test]
+    public function createContent_requiresAnExistingCurrency(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), null);
+
+        $content = $service->createContent(new CreateCurrencyContentCommand(1, 'ar', 'دولار أمريكي'));
+
+        self::assertCount(1, $repo->createdContents);
+        self::assertSame('ar', $repo->createdContents[0]->languageCode);
+        self::assertSame(1, $repo->createdContents[0]->currencyId);
+        self::assertSame('ar', $content->languageCode);
+    }
+
+    #[Test]
+    public function createContent_rejectsMissingCurrency(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(\Maatify\Currency\Exception\CurrencyNotFoundException::class);
+        try {
+            $service->createContent(new CreateCurrencyContentCommand(9, null, 'X'));
+        } finally {
+            self::assertSame([], $repo->createdContents);
+        }
+    }
+
+    #[Test]
+    public function updateContent_rejectsMissingContent(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(CurrencyContentNotFoundException::class);
+        try {
+            $service->updateContent(new UpdateCurrencyContentCommand(5, 'New'));
+        } finally {
+            self::assertSame([], $repo->updatedContents);
+        }
+    }
+
+    #[Test]
+    public function updateContent_updatesExistingContent(): void
+    {
+        $repo = new FakeCommandRepository();
+        $content = new CurrencyContentDTO(5, 1, null, 'Old', '2026-01-01 00:00:00', null);
+        $service = new CurrencyCommandService($repo, new FakeQueryReader([], [$content]), null);
+
+        $updated = $service->updateContent(new UpdateCurrencyContentCommand(5, 'New'));
+
+        self::assertCount(1, $repo->updatedContents);
+        self::assertSame('New', $updated->name);
+    }
+
+    #[Test]
+    public function deleteContent_rejectsMissingContent(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(CurrencyContentNotFoundException::class);
+        try {
+            $service->deleteContent(new DeleteCurrencyContentCommand(5));
+        } finally {
+            self::assertSame([], $repo->deletedContents);
+        }
+    }
+
+    #[Test]
+    public function deleteContent_deletesExistingContent(): void
+    {
+        $repo = new FakeCommandRepository();
+        $content = new CurrencyContentDTO(5, 1, 'ar', 'Name', '2026-01-01 00:00:00', null);
+        $service = new CurrencyCommandService($repo, new FakeQueryReader([], [$content]), null);
+
+        $service->deleteContent(new DeleteCurrencyContentCommand(5));
+
+        self::assertSame([5], $repo->deletedContents);
     }
 
     private static function currency(int $id, string $code, ?int $decimalPlaces): CurrencyDTO
@@ -283,14 +370,13 @@ final class CurrencyCommandServiceTest extends TestCase
         return new CurrencyDTO(
             id: $id,
             code: $code,
-            name: $code,
             symbol: $code,
             isActive: true,
             displayOrder: 1,
             createdAt: '2026-01-01 00:00:00',
             updatedAt: null,
-            translatedName: null,
-            languageId: null,
+            name: $code,
+            languageCode: null,
             decimalPlaces: $decimalPlaces,
         );
     }
@@ -326,6 +412,15 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
     /** @var list<UpdateCurrencyCommand> */
     public array $updated = [];
 
+    /** @var list<CreateCurrencyContentCommand> */
+    public array $createdContents = [];
+
+    /** @var list<UpdateCurrencyContentCommand> */
+    public array $updatedContents = [];
+
+    /** @var list<int> */
+    public array $deletedContents = [];
+
     public function create(CreateCurrencyCommand $command): CurrencyDTO
     {
         $this->created[] = $command;
@@ -350,28 +445,43 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
         throw new \LogicException('not used');
     }
 
-    public function upsertTranslation(UpsertCurrencyTranslationCommand $command): CurrencyTranslationDTO
+    public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
     {
-        throw new \LogicException('not used');
+        $this->createdContents[] = $command;
+
+        return new CurrencyContentDTO(5, $command->currencyId, $command->languageCode, $command->name, '2026-01-01 00:00:00', null);
     }
 
-    public function deleteTranslation(DeleteCurrencyTranslationCommand $command): void
+    public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
     {
-        throw new \LogicException('not used');
+        $this->updatedContents[] = $command;
+
+        return new CurrencyContentDTO($command->contentId, 1, null, $command->name, '2026-01-01 00:00:00', null);
+    }
+
+    public function deleteContent(DeleteCurrencyContentCommand $command): void
+    {
+        $this->deletedContents[] = $command->contentId;
     }
 
     private static function dto(int $id, string $code, ?int $decimalPlaces): CurrencyDTO
     {
-        return new CurrencyDTO($id, $code, $code, $code, true, 1, '2026-01-01 00:00:00', null, null, null, $decimalPlaces);
+        return new CurrencyDTO($id, $code, $code, true, 1, '2026-01-01 00:00:00', null, null, null, $decimalPlaces);
     }
 }
 
 final class FakeQueryReader implements CurrencyQueryReaderInterface
 {
-    /** @param list<CurrencyDTO> $rows */
-    public function __construct(private readonly array $rows = []) {}
+    /**
+     * @param list<CurrencyDTO> $rows
+     * @param list<CurrencyContentDTO> $contents
+     */
+    public function __construct(
+        private readonly array $rows = [],
+        private readonly array $contents = [],
+    ) {}
 
-    public function findById(int $id, ?int $languageId = null): ?CurrencyDTO
+    public function findById(int $id, ?string $languageCode = null): ?CurrencyDTO
     {
         foreach ($this->rows as $row) {
             if ($row->id === $id) {
@@ -382,7 +492,7 @@ final class FakeQueryReader implements CurrencyQueryReaderInterface
         return null;
     }
 
-    public function findByCode(string $code, ?int $languageId = null): ?CurrencyDTO
+    public function findByCode(string $code, ?string $languageCode = null): ?CurrencyDTO
     {
         foreach ($this->rows as $row) {
             if ($row->code === $code) {
@@ -393,22 +503,39 @@ final class FakeQueryReader implements CurrencyQueryReaderInterface
         return null;
     }
 
-    public function listCurrencies(int $page, int $perPage, ?string $globalSearch, array $columnFilters, ?int $languageId = null): array
+    public function listCurrencies(int $page, int $perPage, ?string $globalSearch, array $columnFilters, ?string $languageCode = null): array
     {
         throw new \LogicException('not used');
     }
 
-    public function listActiveCurrencies(?int $languageId = null): array
+    public function listActiveCurrencies(?string $languageCode = null): array
     {
         throw new \LogicException('not used');
     }
 
-    public function findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO
+    public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
     {
-        throw new \LogicException('not used');
+        foreach ($this->contents as $content) {
+            if ($content->currencyId === $currencyId && $content->languageCode === $languageCode) {
+                return $content;
+            }
+        }
+
+        return null;
     }
 
-    public function listTranslationsForCurrencyPaginated(int $currencyId, int $page, int $perPage, ?string $globalSearch, array $columnFilters): array
+    public function findContentById(int $contentId): ?CurrencyContentDTO
+    {
+        foreach ($this->contents as $content) {
+            if ($content->id === $contentId) {
+                return $content;
+            }
+        }
+
+        return null;
+    }
+
+    public function listContentsForCurrencyPaginated(int $currencyId, int $page, int $perPage, ?string $globalSearch, array $columnFilters): array
     {
         throw new \LogicException('not used');
     }

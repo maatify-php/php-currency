@@ -6,20 +6,22 @@ namespace Maatify\Currency\Repository\Pdo;
 
 use Closure;
 use Maatify\Currency\Command\CreateCurrencyCommand;
-use Maatify\Currency\Command\DeleteCurrencyTranslationCommand;
+use Maatify\Currency\Command\CreateCurrencyContentCommand;
+use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
+use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
-use Maatify\Currency\Command\UpsertCurrencyTranslationCommand;
-use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
-use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
-use Maatify\Currency\Repository\CurrencyWriteScopeInterface;
+use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
-use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
+use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
+use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyExceptionInterface;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
-use Maatify\Currency\Exception\CurrencyTranslationNotFoundException;
+use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
+use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\Currency\Repository\CurrencyWriteScopeInterface;
 use Maatify\PhpPersistence\Ordering\Config\ScopedOrderingConfig;
 use Maatify\PhpPersistence\Ordering\Repository\ScopedOrderingManager;
 use Maatify\PhpPersistence\Transaction\Repository\PdoTransactionRunner;
@@ -29,12 +31,12 @@ use Throwable;
 
 final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepositoryInterface, CurrencyWriteScopeInterface
 {
+    private const CURRENCY_TABLE = 'maa_currency_currencies';
+    private const CONTENT_TABLE = 'maa_currency_currency_contents';
+
     /**
-     * @param CurrencyQueryReaderInterface $queryReader  Injected for translation read-back
-     *                                                   after upsert — avoids duplicating
-     *                                                   the translation read (and the language
-     *                                                   lookup through the host language directory)
-     *                                                   of the query reader.
+     * @param CurrencyQueryReaderInterface $queryReader  Injected for content read-back and
+     *                                                   existence checks of the package tables.
      */
     public function __construct(
         private PDO                          $pdo,
@@ -47,8 +49,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     {
         /*
          * display_order is intentionally owned by the repository ordering
-         * environment. CreateCurrencyCommand::displayOrder is not trusted here;
-         * callers must use reorder() for explicit ordering changes.
+         * environment. Callers must use reorder() for explicit ordering changes.
          */
         $displayOrder = $this->orderingManager->getNextPosition(
             $this->pdo,
@@ -57,29 +58,26 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
         );
 
         $stmt = $this->prepareOrFail(
-            'INSERT INTO `maa_currency_currencies`
-                 (`code`, `name`, `symbol`, `decimal_places`, `is_active`, `display_order`)
+            'INSERT INTO `' . self::CURRENCY_TABLE . '`
+                 (`code`, `symbol`, `decimal_places`, `is_active`, `display_order`)
              VALUES
-                 (:code, :name, :symbol, :decimal_places, :is_active, :display_order)',
+                 (:code, :symbol, :decimal_places, :is_active, :display_order)',
         );
 
         // strtoupper is intentionally repeated here — the repository must not
         // assume callers always go through CurrencyCommandService.
         $params = [
-            ':code'          => strtoupper($command->code),
-            ':name'          => $command->name,
-            ':symbol'        => $command->symbol,
+            ':code'           => strtoupper($command->code),
+            ':symbol'         => $command->symbol,
             ':decimal_places' => $command->decimalPlaces,
-            ':is_active'     => $command->isActive ? 1 : 0,
-            ':display_order' => $displayOrder,
+            ':is_active'      => $command->isActive ? 1 : 0,
+            ':display_order'  => $displayOrder,
         ];
 
         try {
             $stmt->execute($params);
         } catch (\PDOException $e) {
             // MySQL error 1062: Duplicate entry — the UNIQUE KEY on `code` fired.
-            // The service-level assertCodeIsUnique() has a TOCTOU race under
-            // concurrent requests; the DB constraint is the last line of defence.
             if ($this->isDuplicateKeyError($e)) {
                 throw CurrencyCodeAlreadyExistsException::withCode($command->code);
             }
@@ -90,7 +88,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     }
 
     // ================================================================== //
-    //  UPDATE (full replace)
+    //  UPDATE (structural full replace)
     // ================================================================== //
 
     /**
@@ -103,21 +101,19 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     {
         try {
             $stmt = $this->prepareOrFail(
-                'UPDATE `maa_currency_currencies`
-                 SET `code`      = :code,
-                     `name`      = :name,
-                     `symbol`    = :symbol,
+                'UPDATE `' . self::CURRENCY_TABLE . '`
+                 SET `code`           = :code,
+                     `symbol`         = :symbol,
                      `decimal_places` = COALESCE(:decimal_places, `decimal_places`),
-                     `is_active` = :is_active
+                     `is_active`      = :is_active
                  WHERE `id` = :id',
             );
             $stmt->execute([
-                ':code'      => strtoupper($command->code),
-                ':name'      => $command->name,
-                ':symbol'    => $command->symbol,
+                ':code'           => strtoupper($command->code),
+                ':symbol'         => $command->symbol,
                 ':decimal_places' => $command->decimalPlaces,
-                ':is_active' => $command->isActive ? 1 : 0,
-                ':id'        => $command->id,
+                ':is_active'      => $command->isActive ? 1 : 0,
+                ':id'             => $command->id,
             ]);
         } catch (\PDOException $e) {
             if ($this->isDuplicateKeyError($e)) {
@@ -125,8 +121,6 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
             }
             throw CurrencyPersistenceException::fromPdoException($e);
         } catch (Throwable $e) {
-            // Re-throw currency exceptions as-is; they carry the correct domain semantics.
-            // Wrap anything unexpected (e.g. a driver-level error) as a persistence failure.
             if ($e instanceof CurrencyExceptionInterface) {
                 throw $e;
             }
@@ -143,13 +137,8 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     /** {@inheritDoc} */
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
     {
-        // Existence was already validated by CurrencyCommandService::assertExists().
-        // The Repository trusts its caller and focuses solely on persistence.
-        // Note: rowCount() is intentionally NOT used here — MySQL skips the write
-        // when is_active already holds the same value, giving rowCount() = 0 even
-        // for an existing row.
         $stmt = $this->prepareOrFail(
-            'UPDATE `maa_currency_currencies` SET `is_active` = :is_active WHERE `id` = :id',
+            'UPDATE `' . self::CURRENCY_TABLE . '` SET `is_active` = :is_active WHERE `id` = :id',
         );
         $stmt->execute([
             ':is_active' => $command->isActive ? 1 : 0,
@@ -193,46 +182,83 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     }
 
     // ================================================================== //
-    //  TRANSLATION — UPSERT
+    //  CONTENT — CREATE
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function upsertTranslation(UpsertCurrencyTranslationCommand $command): CurrencyTranslationDTO
+    public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
     {
-        // Row alias syntax (MySQL 8.0.19+) — VALUES() is deprecated since 8.0.20.
         $stmt = $this->prepareOrFail(
-            'INSERT INTO `maa_currency_currency_translations` (`currency_id`, `language_id`, `name`)
-                VALUES (:currency_id, :language_id, :insert_name)
-                ON DUPLICATE KEY UPDATE `name` = :update_name',
+            'INSERT INTO `' . self::CONTENT_TABLE . '` (`currency_id`, `language_code`, `name`)
+             VALUES (:currency_id, :language_code, :name)',
         );
 
+        $stmt->bindValue(':currency_id', $command->currencyId, PDO::PARAM_INT);
+        $stmt->bindValue(
+            ':language_code',
+            $command->languageCode,
+            $command->languageCode === null ? PDO::PARAM_NULL : PDO::PARAM_STR,
+        );
+        $stmt->bindValue(':name', $command->name, PDO::PARAM_STR);
+
         try {
+            $stmt->execute();
+        } catch (\PDOException $e) {
+            if ($this->isDuplicateKeyError($e)) {
+                throw CurrencyContentAlreadyExistsException::for($command->currencyId, $command->languageCode);
+            }
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
+
+        $contentId = (int) $this->pdo->lastInsertId();
+        $created = $this->queryReader->findContentById($contentId);
+        if ($created === null) {
+            throw CurrencyContentNotFoundException::withId($contentId);
+        }
+
+        return $created;
+    }
+
+    // ================================================================== //
+    //  CONTENT — UPDATE
+    // ================================================================== //
+
+    /** {@inheritDoc} */
+    public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
+    {
+        try {
+            $stmt = $this->prepareOrFail(
+                'UPDATE `' . self::CONTENT_TABLE . '`
+                 SET `name` = :name
+                 WHERE `id` = :id',
+            );
             $stmt->execute([
-                ':currency_id' => $command->currencyId,
-                ':language_id' => $command->languageId,
-                ':insert_name' => $command->translatedName,
-                ':update_name' => $command->translatedName,
+                ':name' => $command->name,
+                ':id'   => $command->contentId,
             ]);
         } catch (\PDOException $e) {
             throw CurrencyPersistenceException::fromPdoException($e);
         }
 
-        return $this->fetchTranslationOrFail($command->currencyId, $command->languageId);
+        $updated = $this->queryReader->findContentById($command->contentId);
+        if ($updated === null) {
+            throw CurrencyContentNotFoundException::withId($command->contentId);
+        }
+
+        return $updated;
     }
 
     // ================================================================== //
-    //  TRANSLATION — DELETE
+    //  CONTENT — DELETE
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function deleteTranslation(DeleteCurrencyTranslationCommand $command): void
+    public function deleteContent(DeleteCurrencyContentCommand $command): void
     {
         $stmt = $this->prepareOrFail(
-            'DELETE FROM `maa_currency_currency_translations`
-             WHERE `currency_id` = ? AND `language_id` = ?',
+            'DELETE FROM `' . self::CONTENT_TABLE . '` WHERE `id` = :id',
         );
-        $stmt->execute([$command->currencyId, $command->languageId]);
-        // Silent no-op if rowCount() === 0 — COALESCE handles the fallback.
+        $stmt->execute([':id' => $command->contentId]);
     }
 
     // ================================================================== //
@@ -242,7 +268,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     private function orderingConfig(): ScopedOrderingConfig
     {
         return new ScopedOrderingConfig(
-            table: 'maa_currency_currencies',
+            table: self::CURRENCY_TABLE,
             scopeColumn: null,
             idColumn: 'id',
             orderColumn: 'display_order',
@@ -254,6 +280,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     //  Private — DB helpers
     // ================================================================== //
 
+    /** {@inheritDoc} */
     public function withLockedCurrency(int $id, Closure $write): CurrencyDTO
     {
         return (new PdoTransactionRunner($this->pdo))->run(
@@ -264,7 +291,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     private function fetchDtoOrFail(int $id, bool $lock = false): CurrencyDTO
     {
         $stmt = $this->prepareOrFail(
-            'SELECT * FROM `maa_currency_currencies` WHERE `id` = ? LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
+            'SELECT * FROM `' . self::CURRENCY_TABLE . '` WHERE `id` = ? LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
         );
         $stmt->execute([$id]);
 
@@ -275,19 +302,6 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
 
         /** @var array<string, mixed> $row */
         return CurrencyDTO::fromRow($row);
-    }
-
-    private function fetchTranslationOrFail(int $currencyId, int $languageId): CurrencyTranslationDTO
-    {
-        // Delegate to the query reader — it owns reading the translation row and taking the
-        // language from the Host-provided language directory, so we never duplicate that here.
-        $dto = $this->queryReader->findTranslation($currencyId, $languageId);
-
-        if ($dto === null) {
-            throw CurrencyTranslationNotFoundException::for($currencyId, $languageId);
-        }
-
-        return $dto;
     }
 
     private function prepareOrFail(string $sql): PDOStatement
@@ -302,7 +316,6 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
 
     /**
      * Returns true when the PDOException is MySQL error 1062 (Duplicate entry).
-     * Used to translate DB-level unique constraint violations into domain exceptions.
      */
     private function isDuplicateKeyError(\PDOException $e): bool
     {

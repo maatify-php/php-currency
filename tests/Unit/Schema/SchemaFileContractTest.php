@@ -21,7 +21,7 @@ use SplFileInfo;
 final class SchemaFileContractTest extends TestCase
 {
     private const SCHEMA = 'schema/currency.sql';
-    private const TABLES = ['maa_currency_currencies', 'maa_currency_currency_translations'];
+    private const TABLES = ['maa_currency_currencies', 'maa_currency_currency_contents'];
 
     #[Test]
     public function schema_directory_has_the_canonical_file_and_the_readme(): void
@@ -107,12 +107,16 @@ final class SchemaFileContractTest extends TestCase
     }
 
     #[Test]
-    public function language_id_is_a_host_provided_identity_without_a_foreign_key(): void
+    public function contents_use_nullable_language_code_identity_without_language_id(): void
     {
-        $translations = $this->tableBodies()['maa_currency_currency_translations'];
+        $contents = $this->tableBodies()['maa_currency_currency_contents'];
 
-        self::assertStringContainsString("`language_id` INT UNSIGNED NOT NULL", $translations);
-        self::assertStringContainsString("COMMENT 'Host-provided ID. No FK.'", $translations);
+        self::assertStringContainsString('`language_code`          VARCHAR(16)  NULL', $contents);
+        self::assertStringContainsString('`language_code_identity` VARCHAR(64)', $contents);
+        self::assertStringContainsString('UNIQUE KEY `uq_maa_currency_currency_contents_identity` (`currency_id`, `language_code_identity`)', $contents);
+        self::assertStringContainsString('`language_code` IS NULL', $contents);
+        self::assertStringNotContainsString('language_id', $this->schema());
+        self::assertStringNotContainsString('maa_currency_currency_translations', $this->schema());
         self::assertStringNotContainsString('maa_language_core', $this->schema());
         self::assertStringNotContainsString('php-language-core', $this->schema());
     }
@@ -149,11 +153,13 @@ final class SchemaFileContractTest extends TestCase
     }
 
     #[Test]
-    public function ordering_config_names_the_prefixed_currencies_table(): void
+    public function repositories_name_the_prefixed_package_tables(): void
     {
         $source = (string) file_get_contents(self::root() . '/src/Repository/Pdo/PdoCurrencyCommandRepository.php');
 
-        self::assertStringContainsString("table: 'maa_currency_currencies'", $source);
+        self::assertStringContainsString("private const CURRENCY_TABLE = 'maa_currency_currencies';", $source);
+        self::assertStringContainsString("private const CONTENT_TABLE = 'maa_currency_currency_contents';", $source);
+        self::assertStringContainsString('table: self::CURRENCY_TABLE', $source);
     }
 
     /**

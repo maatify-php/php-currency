@@ -13,7 +13,7 @@ use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyTranslationDTO;
 
 /**
- * Write side — all mutations on currencies + currency_translations.
+ * Write side — all mutations on `maa_currency_currencies` + `maa_currency_currency_translations`.
  * Each mutating method returns the freshly persisted DTO — no second round-trip needed.
  */
 interface CurrencyCommandRepositoryInterface

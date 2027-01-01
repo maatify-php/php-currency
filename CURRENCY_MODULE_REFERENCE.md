@@ -10,9 +10,10 @@
 ## Setup
 
 ```bash
-# 1. Database — run in order (the LanguageCore schema first: the language registry is read through the
-#    LanguageCore contracts, bound by LanguageCoreSlimBindings)
-mysql -u root -p db_name < schema.sql
+# 1. Database — install the maatify/php-language-core schema first (fresh database),
+#    then the currency schema (see schema/README.md)
+mysql -u root -p db_name < vendor/maatify/php-language-core/schema/schema.language_core.sql
+mysql -u root -p db_name < schema/currency.sql
 
 # 2. DI Container (Slim 4 / PHP-DI)
 $builder->addDefinitions(CurrenciesBindings::definitions());
@@ -144,7 +145,7 @@ update(UpdateCurrencyCommand $command): CurrencyDTO
 
 ### Protection after financial use
 
-`currencies.decimal_places` is the single source of truth for a currency's decimal places.
+`maa_currency_currencies.decimal_places` is the single source of truth for a currency's decimal places.
 `NULL` means "not configured yet" (no default).
 
 - Changing `code`, or moving `decimal_places` from one value to another, is refused with
@@ -283,7 +284,7 @@ catch (CurrencyNotFoundException $e) { ... }
 ```
 listTranslations($currencyId)
 └── active languages from the LanguageCore package (LanguageSearchReaderInterface, ordered by id),
-    merged by language_id with this currency's currency_translations rows (a language without one
+    merged by language_id with this currency's maa_currency_currency_translations rows (a language without one
     shows null translation columns)
 
 Result for a DB with 3 languages [ar, en, fr], currency has only ar translated:
@@ -299,22 +300,29 @@ Result for a DB with 3 languages [ar, en, fr], currency has only ar translated:
 
 ## Schema
 
-Tables created in this order:
+The package-owned SQL contract lives in [`schema/currency.sql`](schema/currency.sql)
+(indexed by [`schema/README.md`](schema/README.md)). It creates exactly two
+`maa_currency_` tables:
 
 ```sql
-maa_language_core_languages            -- kernel-grade identity (BCP 47 codes, fallback chain)
-maa_language_core_language_settings    -- UI only (direction, icon, sort_order)
-currencies           -- ISO 4217 code, symbol, decimal_places (0..4, NULL = not configured), display_order
-currency_translations -- one row per (currency_id, language_id) pair
+maa_currency_currencies              -- ISO 4217 code, symbol, decimal_places (0..4, NULL = not configured), display_order
+maa_currency_currency_translations   -- one row per (currency_id, language_id) pair
+```
+
+Prerequisite, owned by `maatify/php-language-core` and applied first from its
+own schema (`schema/schema.language_core.sql` in that package):
+
+```sql
+maa_language_core_languages          -- kernel-grade identity referenced by language_id
+maa_language_core_language_settings  -- UI-only presentation settings (not referenced here)
 ```
 
 Key constraints:
 
 ```sql
-currencies.code              UNIQUE
-currencies.decimal_places    CHECK (NULL or 0..4)
-currency_translations.(currency_id, language_id)  UNIQUE
-fk_ct_currency  ON DELETE CASCADE
-fk_ct_language  ON DELETE CASCADE
-maa_language_core_languages.fallback_language_id → maa_language_core_languages(id) ON DELETE SET NULL
+maa_currency_currencies.code              UNIQUE
+maa_currency_currencies.decimal_places    CHECK (NULL or 0..4)
+maa_currency_currency_translations.(currency_id, language_id)  UNIQUE
+fk_maa_currency_currency_translations_currency  ON DELETE CASCADE
+fk_maa_currency_currency_translations_language  ON DELETE CASCADE
 ```

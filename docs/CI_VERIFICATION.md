@@ -1,4 +1,4 @@
-#التحقق المحلي وCI — `maatify/currency`
+# التحقق المحلي وCI — `maatify/currency`
 
 هذا الملف يوثّق العقد المحلي المكافئ لبوابات CI وفق `CI_WORKFLOW_STANDARD.md` (§2.1، §18)، بحيث كل بوابة إلزامية لها أمر محلي بنفس دلالة التحقق.
 
@@ -27,7 +27,7 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 5. `composer check-platform-reqs` بلا أي تجاوز للمنصة (§5، §7.1)
 6. `php -l` على كل ملفات PHP تحت `src/` و`tests/` و`scripts/` (§8)
 7. `vendor/bin/phpstan analyse --no-progress` — level max، بلا baseline ولا suppressions (§8)
-8. `vendor/bin/phpunit --display-all-issues --fail-on-all-issues` (§8)
+8. `vendor/bin/phpunit --display-all-issues --fail-on-all-issues` (§8) — يشمل اختبار عقد ملف السكيما `tests/Unit/Schema/SchemaFileContractTest.php` الذي يفحص `schema/currency.sql` وقواعد SQL في `src/` دون قاعدة بيانات
 9. `bash scripts/check-whitespace.sh` — `git diff --check` + فحص المسافات الزائدة وعلامات الدمج في كل الملفات المتتبّعة (§8)
 10. `composer audit --no-interaction --abandoned=fail` مع حظر متغيرات تخفيف السياسة (§5.1، §9)
 11. `bash scripts/verify-governance.sh` — `actionlint` + helper الحوكمة

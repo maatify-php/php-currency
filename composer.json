@@ -2,7 +2,7 @@
   "name": "maatify/currency",
   "description": "Standalone Currencies Module — ISO 4217 currency management with PDO repositories (DI-agnostic)",
   "type": "library",
-  "license": "MIT",
+  "license": "proprietary",
   "require": {
     "php": "^8.4",
     "ext-pdo": "*",

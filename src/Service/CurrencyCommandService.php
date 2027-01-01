@@ -210,8 +210,8 @@ final class CurrencyCommandService
 
         throw CurrencyPrecisionLockedException::decimalPlacesChange(
             $existing->code,
-            (int) $existing->decimalPlaces,
-            (int) $newDecimalPlaces,
+            $existing->decimalPlaces,
+            $newDecimalPlaces,
         );
     }
 

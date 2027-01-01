@@ -9,6 +9,8 @@ use Maatify\Currency\Command\CreateCurrencyContentCommand;
 use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
+use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
+use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
 use Maatify\Currency\Contract\CurrencyFinancialUsageCheckerInterface;
@@ -19,6 +21,8 @@ use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
 use Maatify\Currency\Service\CurrencyCommandService;
+use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -503,7 +507,7 @@ final class FakeQueryReader implements CurrencyQueryReaderInterface
         return null;
     }
 
-    public function listCurrencies(int $page, int $perPage, ?string $globalSearch, array $columnFilters, ?string $languageCode = null): array
+    public function paginateCurrencies(CurrencyListCriteriaDTO $criteria, PageRequest $request): PageResultDTO
     {
         throw new \LogicException('not used');
     }
@@ -535,7 +539,7 @@ final class FakeQueryReader implements CurrencyQueryReaderInterface
         return null;
     }
 
-    public function listContentsForCurrencyPaginated(int $currencyId, int $page, int $perPage, ?string $globalSearch, array $columnFilters): array
+    public function paginateContentsForCurrency(int $currencyId, CurrencyContentListCriteriaDTO $criteria, PageRequest $request): PageResultDTO
     {
         throw new \LogicException('not used');
     }

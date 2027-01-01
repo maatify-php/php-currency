@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Repository;
 
+use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
+use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
+use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
 
 /**
  * Read side — currency rows and exact-language currency content rows.
@@ -33,28 +37,21 @@ use Maatify\Currency\DTO\CurrencyDTO;
 interface CurrencyQueryReaderInterface
 {
     // ================================================================== //
-    //  Admin list — paginated, searchable, filterable
+    //  Management list — paginated through maatify/php-persistence
     // ================================================================== //
 
     /**
-     * @param  array<string, int|string> $columnFilters  Allowed: is_active, code, name, id
-     * @return array{
-     *     data:       list<CurrencyDTO>,
-     *     pagination: array{
-     *         page:     int,
-     *         per_page: int,
-     *         total:    int,
-     *         filtered: int
-     *     }
-     * }
+     * Pages the currencies matching the typed criteria through
+     * `maatify/php-persistence`'s `PdoPaginator`. The paginator owns page/per-page
+     * normalization, total and filtered count orchestration, offset handling,
+     * deterministic sorting, and canonical pagination metadata.
+     *
+     * @return PageResultDTO<CurrencyDTO>
      */
-    public function listCurrencies(
-        int     $page,
-        int     $perPage,
-        ?string $globalSearch,
-        array   $columnFilters,
-        ?string $languageCode = null,
-    ): array;
+    public function paginateCurrencies(
+        CurrencyListCriteriaDTO $criteria,
+        PageRequest $request,
+    ): PageResultDTO;
 
     // ================================================================== //
     //  Website list — active only, no pagination
@@ -88,34 +85,16 @@ interface CurrencyQueryReaderInterface
     public function findContentById(int $contentId): ?CurrencyContentDTO;
 
     /**
-     * Returns the stored content rows of one currency (localized rows plus
-     * the unlocalized row when present), ordered with non-null language codes
-     * first in ascending order and the unlocalized row last.
+     * Pages the stored content rows of one currency through
+     * `maatify/php-persistence`'s `PdoPaginator`, applying the typed criteria.
      *
-     * Column filters supported:
-     *   language_code (string) — exact match on a non-null language code
-     *   name          (string) — contains match on the content name
-     *
-     * Global search matches the content name or language code fragment.
-     *
-     * @param  array<string, int|string> $columnFilters
-     * @return array{
-     *     data:       list<CurrencyContentDTO>,
-     *     pagination: array{
-     *         page:     int,
-     *         per_page: int,
-     *         total:    int,
-     *         filtered: int
-     *     }
-     * }
+     * @return PageResultDTO<CurrencyContentDTO>
      */
-    public function listContentsForCurrencyPaginated(
-        int     $currencyId,
-        int     $page,
-        int     $perPage,
-        ?string $globalSearch,
-        array   $columnFilters,
-    ): array;
+    public function paginateContentsForCurrency(
+        int $currencyId,
+        CurrencyContentListCriteriaDTO $criteria,
+        PageRequest $request,
+    ): PageResultDTO;
 
     // ================================================================== //
     //  Aggregates needed by the write side

@@ -4,10 +4,19 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Repository\Pdo;
 
+use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
+use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\PhpPersistence\Pagination\Config\PaginationConfig;
+use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\Criteria\PdoPaginationQueryDescriptor;
+use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
+use Maatify\PhpPersistence\Pagination\Enum\SortDirectionEnum;
+use Maatify\PhpPersistence\Pagination\Repository\PdoPaginator;
+use Maatify\PhpPersistence\Pagination\ValueObject\SortWhitelist;
 use PDO;
 use PDOStatement;
 
@@ -20,113 +29,59 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
      * Currency reads on the package tables (`maa_currency_currencies`,
      * `maa_currency_currency_contents`). Content matching is exact on the
      * requested nullable language code; the Package performs no implicit
-     * language fallback and never reads a Host language table.
+     * language fallback and never reads a Host language table. Paginated
+     * management reads delegate reusable mechanics to
+     * `maatify/php-persistence`'s `PdoPaginator`.
      */
     public function __construct(
         private readonly PDO $pdo,
     ) {}
 
     // ================================================================== //
-    //  Admin list
+    //  Management list — paginated through maatify/php-persistence
     // ================================================================== //
 
     /**
      * {@inheritDoc}
      *
-     * @param  array<string, int|string> $columnFilters
-     * @return array{
-     *     data:       list<CurrencyDTO>,
-     *     pagination: array{
-     *         page:     int,
-     *         per_page: int,
-     *         total:    int,
-     *         filtered: int
-     *     }
-     * }
+     * @return PageResultDTO<CurrencyDTO>
      */
-    public function listCurrencies(
-        int     $page,
-        int     $perPage,
-        ?string $globalSearch,
-        array   $columnFilters,
-        ?string $languageCode = null,
-    ): array {
-        $page   = max(1, $page);
-        $limit  = max(1, min(200, $perPage));
-        $offset = ($page - 1) * $limit;
+    public function paginateCurrencies(
+        CurrencyListCriteriaDTO $criteria,
+        PageRequest $request,
+    ): PageResultDTO {
+        [$whereSql, $filterParams] = $this->currencyWhere($criteria);
 
-        [$selectExtra, $join, $joinParams] = $this->contentJoin($languageCode);
+        $joinSql = 'LEFT JOIN `' . self::CONTENT_TABLE . '` ct
+            ON ct.`currency_id` = c.`id` AND ct.`language_code` <=> :content_language_join';
 
-        $where  = [];
-        $params = $joinParams;
+        $filteredParams = ['content_language_join' => $criteria->languageCode] + $filterParams;
+        $dataParams = $filteredParams + ['content_language_select' => $criteria->languageCode];
 
-        // ── Global search (code + exact-language content name) ──
-        if ($globalSearch !== null && trim($globalSearch) !== '') {
-            $where[]                = '(c.`code` LIKE :global_text OR ct.`name` LIKE :global_text)';
-            $params[':global_text'] = '%' . $this->escapeLike(trim($globalSearch)) . '%';
-        }
-
-        // ── Column filters ─────────────────────────────────────────
-        if (isset($columnFilters['is_active'])) {
-            $where[]              = 'c.`is_active` = :is_active';
-            $params[':is_active'] = (int) $columnFilters['is_active'];
-        }
-
-        if (isset($columnFilters['code'])) {
-            $where[]        = 'c.`code` = :code';
-            $params[':code'] = strtoupper(trim((string) $columnFilters['code']));
-        }
-
-        if (isset($columnFilters['name'])) {
-            $where[]        = 'ct.`name` LIKE :name';
-            $params[':name'] = '%' . $this->escapeLike(trim((string) $columnFilters['name'])) . '%';
-        }
-
-        if (isset($columnFilters['id'])) {
-            $where[]      = 'c.`id` = :id';
-            $params[':id'] = (int) $columnFilters['id'];
-        }
-
-        $whereSql = $where !== [] ? 'WHERE ' . implode(' AND ', $where) : '';
-
-        // ── Total (unfiltered) ─────────────────────────────────────
-        $total = $this->scalarInt('SELECT COUNT(*) FROM `' . self::CURRENCY_TABLE . '`');
-
-        // ── Filtered count ─────────────────────────────────────────
-        $stmtFiltered = $this->prepareOrFail(
-            'SELECT COUNT(*) FROM `' . self::CURRENCY_TABLE . '` AS c ' . $join . ' ' . $whereSql,
-        );
-        $this->executeWithParams($stmtFiltered, $params);
-        $filtered = (int) $stmtFiltered->fetchColumn();
-
-        // ── Data page ──────────────────────────────────────────────
-        $stmt = $this->prepareOrFail(
-            'SELECT c.*, ' . $selectExtra . '
-             FROM `' . self::CURRENCY_TABLE . '` AS c
-             ' . $join . '
-             ' . $whereSql . '
-             ORDER BY c.`display_order` ASC, c.`id` ASC
-             LIMIT :limit OFFSET :offset',
-        );
-        $params[':limit']  = $limit;
-        $params[':offset'] = $offset;
-        $this->executeWithParams($stmt, $params);
-
-        /** @var list<CurrencyDTO> $data */
-        $data = array_map(
-            static fn (array $row): CurrencyDTO => CurrencyDTO::fromRow($row),
-            $this->fetchAllAssoc($stmt),
+        $query = new PdoPaginationQueryDescriptor(
+            totalSql: 'SELECT COUNT(*) FROM `' . self::CURRENCY_TABLE . '`',
+            totalParams: [],
+            filteredCountSql: 'SELECT COUNT(*)
+                FROM `' . self::CURRENCY_TABLE . '` c
+                ' . $joinSql . '
+                ' . $whereSql,
+            filteredCountParams: $filteredParams,
+            dataSql: 'SELECT c.`id`, c.`code`, c.`symbol`, c.`decimal_places`, c.`is_active`,
+                    c.`display_order`, c.`created_at`, c.`updated_at`, ct.`name` AS `name`,
+                    :content_language_select AS `content_language_code`
+                FROM `' . self::CURRENCY_TABLE . '` c
+                ' . $joinSql . '
+                ' . $whereSql,
+            dataParams: $dataParams,
         );
 
-        return [
-            'data'       => $data,
-            'pagination' => [
-                'page'     => $page,
-                'per_page' => $limit,
-                'total'    => $total,
-                'filtered' => $filtered,
-            ],
-        ];
+        return (new PdoPaginator())->paginate(
+            $this->pdo,
+            $query,
+            $request,
+            $this->currencyPaginationConfig(),
+            CurrencyDTO::fromRow(...),
+        );
     }
 
     // ================================================================== //
@@ -235,74 +190,57 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         return $row === null ? null : CurrencyContentDTO::fromRow($row);
     }
 
-    /** {@inheritDoc} */
-    public function listContentsForCurrencyPaginated(
-        int     $currencyId,
-        int     $page,
-        int     $perPage,
-        ?string $globalSearch,
-        array   $columnFilters,
-    ): array {
-        $page   = max(1, $page);
-        $limit  = max(1, min(200, $perPage));
-        $offset = ($page - 1) * $limit;
+    /**
+     * {@inheritDoc}
+     *
+     * @return PageResultDTO<CurrencyContentDTO>
+     */
+    public function paginateContentsForCurrency(
+        int $currencyId,
+        CurrencyContentListCriteriaDTO $criteria,
+        PageRequest $request,
+    ): PageResultDTO {
+        $conditions = ['cc.`currency_id` = :currency_id'];
+        $params = ['currency_id' => $currencyId];
 
-        $params = [':currency_id' => $currencyId];
-        $where  = ['`currency_id` = :currency_id'];
-
-        if ($globalSearch !== null && trim($globalSearch) !== '') {
-            $where[]                = '(`name` LIKE :global_text OR `language_code` LIKE :global_text)';
-            $params[':global_text'] = '%' . $this->escapeLike(trim($globalSearch)) . '%';
+        if ($criteria->languageCode !== null) {
+            $conditions[] = 'cc.`language_code` = :filter_language_code';
+            $params['filter_language_code'] = $criteria->languageCode;
         }
 
-        if (isset($columnFilters['language_code'])) {
-            $where[]                     = '`language_code` = :filter_language_code';
-            $params[':filter_language_code'] = (string) $columnFilters['language_code'];
+        if ($criteria->name !== null) {
+            $conditions[] = 'cc.`name` LIKE :name';
+            $params['name'] = '%' . $this->escapeLike(trim($criteria->name)) . '%';
         }
 
-        if (isset($columnFilters['name'])) {
-            $where[]        = '`name` LIKE :name';
-            $params[':name'] = '%' . $this->escapeLike(trim((string) $columnFilters['name'])) . '%';
+        if ($criteria->search !== null) {
+            $term = '%' . $this->escapeLike(trim($criteria->search)) . '%';
+            $conditions[] = '(cc.`name` LIKE :text_name OR cc.`language_code` LIKE :text_language)';
+            $params['text_name'] = $term;
+            $params['text_language'] = $term;
         }
 
-        $whereSql = 'WHERE ' . implode(' AND ', $where);
+        $whereSql = 'WHERE ' . implode(' AND ', $conditions);
 
-        $total = $this->scalarInt(
-            'SELECT COUNT(*) FROM `' . self::CONTENT_TABLE . '` WHERE `currency_id` = :currency_id',
-            [':currency_id' => $currencyId],
+        $query = new PdoPaginationQueryDescriptor(
+            totalSql: 'SELECT COUNT(*) FROM `' . self::CONTENT_TABLE . '` cc WHERE cc.`currency_id` = :currency_id',
+            totalParams: ['currency_id' => $currencyId],
+            filteredCountSql: 'SELECT COUNT(*) FROM `' . self::CONTENT_TABLE . '` cc ' . $whereSql,
+            filteredCountParams: $params,
+            dataSql: 'SELECT cc.`id`, cc.`currency_id`, cc.`language_code`, cc.`name`,
+                    cc.`created_at`, cc.`updated_at`
+                FROM `' . self::CONTENT_TABLE . '` cc
+                ' . $whereSql,
+            dataParams: $params,
         );
 
-        $stmtFiltered = $this->prepareOrFail(
-            'SELECT COUNT(*) FROM `' . self::CONTENT_TABLE . '` ' . $whereSql,
+        return (new PdoPaginator())->paginate(
+            $this->pdo,
+            $query,
+            $request,
+            $this->contentPaginationConfig(),
+            CurrencyContentDTO::fromRow(...),
         );
-        $this->executeWithParams($stmtFiltered, $params);
-        $filtered = (int) $stmtFiltered->fetchColumn();
-
-        $stmt = $this->prepareOrFail(
-            'SELECT `id`, `currency_id`, `language_code`, `name`, `created_at`, `updated_at`
-             FROM `' . self::CONTENT_TABLE . '`
-             ' . $whereSql . '
-             ORDER BY (`language_code` IS NULL) ASC, `language_code` ASC, `id` ASC
-             LIMIT :limit OFFSET :offset',
-        );
-        $params[':limit']  = $limit;
-        $params[':offset'] = $offset;
-        $this->executeWithParams($stmt, $params);
-
-        $data = [];
-        foreach ($this->fetchAllAssoc($stmt) as $row) {
-            $data[] = CurrencyContentDTO::fromRow($row);
-        }
-
-        return [
-            'data'       => $data,
-            'pagination' => [
-                'page'     => $page,
-                'per_page' => $limit,
-                'total'    => $total,
-                'filtered' => $filtered,
-            ],
-        ];
     }
 
     // ================================================================== //
@@ -314,6 +252,87 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     {
         return $this->scalarInt(
             'SELECT COALESCE(MAX(`display_order`), 0) FROM `' . self::CURRENCY_TABLE . '`',
+        );
+    }
+
+    // ================================================================== //
+    //  Private — criteria and pagination configuration
+    // ================================================================== //
+
+    /**
+     * @return array{0: string, 1: array<string, string|int|null>}
+     */
+    private function currencyWhere(CurrencyListCriteriaDTO $criteria): array
+    {
+        $where = [];
+        $params = [];
+
+        if ($criteria->search !== null) {
+            $term = '%' . $this->escapeLike(trim($criteria->search)) . '%';
+            $where[] = '(c.`code` LIKE :global_text_code OR ct.`name` LIKE :global_text_name)';
+            $params['global_text_code'] = $term;
+            $params['global_text_name'] = $term;
+        }
+
+        if ($criteria->isActive !== null) {
+            $where[] = 'c.`is_active` = :is_active';
+            $params['is_active'] = $criteria->isActive ? 1 : 0;
+        }
+
+        if ($criteria->code !== null) {
+            $where[] = 'c.`code` = :code';
+            $params['code'] = strtoupper(trim($criteria->code));
+        }
+
+        if ($criteria->name !== null) {
+            $where[] = 'ct.`name` LIKE :name';
+            $params['name'] = '%' . $this->escapeLike(trim($criteria->name)) . '%';
+        }
+
+        if ($criteria->id !== null) {
+            $where[] = 'c.`id` = :id';
+            $params['id'] = $criteria->id;
+        }
+
+        return [$where === [] ? '' : 'WHERE ' . implode(' AND ', $where), $params];
+    }
+
+    private function currencyPaginationConfig(): PaginationConfig
+    {
+        return new PaginationConfig(
+            sortWhitelist: new SortWhitelist([
+                'id' => 'c.id',
+                'code' => 'c.code',
+                'symbol' => 'c.symbol',
+                'display_order' => 'c.display_order',
+                'name' => 'ct.name',
+                'is_active' => 'c.is_active',
+            ]),
+            defaultSortBy: 'display_order',
+            defaultSortDirection: SortDirectionEnum::Asc,
+            tieBreakerSortBy: 'id',
+            tieBreakerDirection: SortDirectionEnum::Asc,
+            defaultPerPage: 20,
+            minPerPage: 1,
+            maxPerPage: 200,
+        );
+    }
+
+    private function contentPaginationConfig(): PaginationConfig
+    {
+        return new PaginationConfig(
+            sortWhitelist: new SortWhitelist([
+                'id' => 'cc.id',
+                'language_code' => 'cc.language_code',
+                'name' => 'cc.name',
+            ]),
+            defaultSortBy: 'id',
+            defaultSortDirection: SortDirectionEnum::Asc,
+            tieBreakerSortBy: 'id',
+            tieBreakerDirection: SortDirectionEnum::Asc,
+            defaultPerPage: 20,
+            minPerPage: 1,
+            maxPerPage: 200,
         );
     }
 

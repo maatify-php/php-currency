@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Service;
 
+use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
+use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
@@ -12,17 +14,20 @@ use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
+use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
+use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
 
 /**
- * Read-side service.
+ * Read-side service implementing the consumer contract and the management
+ * paginated read contract.
  *
- * All public currency read methods accept an optional `$languageCode`:
+ * Consumer currency reads accept an optional `$languageCode`:
  *   null   → exact unlocalized content identity (`language_code IS NULL`).
  *   string → exact-language content identity (`language_code = $languageCode`).
  * No implicit language fallback is performed; `CurrencyDTO::$name` is null
  * when the exact content row is absent and the Host applies its own policy.
  */
-final class CurrencyQueryService implements CurrencyQueryServiceInterface
+final class CurrencyQueryService implements CurrencyQueryServiceInterface, CurrencyManagementQueryServiceInterface
 {
     public function __construct(
         private readonly CurrencyQueryReaderInterface $reader,
@@ -31,56 +36,49 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface
     ) {}
 
     // ------------------------------------------------------------------ //
-    //  Admin
+    //  Management reads — pagination via maatify/php-persistence
     // ------------------------------------------------------------------ //
 
-    /**
-     * @param  array<string, int|string> $columnFilters
-     * @return array{
-     *     data:       list<CurrencyDTO>,
-     *     pagination: array{
-     *         page:     int,
-     *         per_page: int,
-     *         total:    int,
-     *         filtered: int
-     *     }
-     * }
-     */
-    public function paginate(
-        int     $page          = 1,
-        int     $perPage       = 20,
-        ?string $globalSearch  = null,
-        array   $columnFilters = [],
-        ?string $languageCode  = null,
-    ): array {
-        return $this->reader->listCurrencies(
-            $page,
-            $perPage,
-            $globalSearch,
-            $columnFilters,
-            $languageCode,
-        );
+    /** {@inheritDoc} */
+    public function paginateCurrencies(
+        CurrencyListCriteriaDTO $criteria,
+        PageRequest $pageRequest,
+    ): PageResultDTO {
+        return $this->reader->paginateCurrencies($criteria, $pageRequest);
+    }
+
+    /** {@inheritDoc} */
+    public function paginateContents(
+        int $currencyId,
+        CurrencyContentListCriteriaDTO $criteria,
+        PageRequest $pageRequest,
+    ): PageResultDTO {
+        return $this->reader->paginateContentsForCurrency($currencyId, $criteria, $pageRequest);
+    }
+
+    /** {@inheritDoc} */
+    public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
+    {
+        return $this->reader->findContent($currencyId, $languageCode);
+    }
+
+    /** {@inheritDoc} */
+    public function getContentById(int $contentId): ?CurrencyContentDTO
+    {
+        return $this->reader->findContentById($contentId);
     }
 
     // ------------------------------------------------------------------ //
-    //  Website
+    //  Consumer reads
     // ------------------------------------------------------------------ //
 
-    /**
-     * @return list<CurrencyDTO>
-     */
+    /** {@inheritDoc} */
     public function activeList(?string $languageCode = null): array
     {
         return $this->reader->listActiveCurrencies($languageCode);
     }
 
-    // ------------------------------------------------------------------ //
-    //  Single-record
-    // ------------------------------------------------------------------ //
-
-    /**
-     * @throws CurrencyNotFoundException
-     */
+    /** {@inheritDoc} */
     public function getById(int $id, ?string $languageCode = null): CurrencyDTO
     {
         $dto = $this->reader->findById($id, $languageCode);
@@ -91,9 +89,7 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface
         return $dto;
     }
 
-    /**
-     * @throws CurrencyNotFoundException
-     */
+    /** {@inheritDoc} */
     public function getByCode(string $code, ?string $languageCode = null): CurrencyDTO
     {
         $dto = $this->reader->findByCode($code, $languageCode);
@@ -105,78 +101,28 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface
     }
 
     // ------------------------------------------------------------------ //
-    //  Content management (admin)
-    // ------------------------------------------------------------------ //
-
-    /**
-     * Returns the exact content row for `(currencyId, languageCode)`, or null
-     * when absent. A null `languageCode` is the unlocalized identity. No
-     * fallback to another language is performed.
-     */
-    public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
-    {
-        return $this->reader->findContent($currencyId, $languageCode);
-    }
-
-    /**
-     * Returns one content row by its own identity, or null when absent.
-     */
-    public function getContentById(int $contentId): ?CurrencyContentDTO
-    {
-        return $this->reader->findContentById($contentId);
-    }
-
-    /**
-     * Paginated, searchable, filterable content list for one currency.
-     * Returns only stored content rows (unlocalized and/or exact-language);
-     * the Host owns language availability and fallback policy.
-     *
-     * @param  array<string, int|string> $columnFilters
-     * @return array{
-     *     data:       list<CurrencyContentDTO>,
-     *     pagination: array{
-     *         page:     int,
-     *         per_page: int,
-     *         total:    int,
-     *         filtered: int
-     *     }
-     * }
-     */
-    public function listContentsPaginated(
-        int     $currencyId,
-        int     $page          = 1,
-        int     $perPage       = 20,
-        ?string $globalSearch  = null,
-        array   $columnFilters = [],
-    ): array {
-        return $this->reader->listContentsForCurrencyPaginated(
-            $currencyId,
-            $page,
-            $perPage,
-            $globalSearch,
-            $columnFilters,
-        );
-    }
-
-    // ------------------------------------------------------------------ //
     //  Dropdown reads
     // ------------------------------------------------------------------ //
 
+    /** {@inheritDoc} */
     public function dropdownFindById(int $id, ?string $languageCode = null): ?CurrencyDropdownItemDTO
     {
         return $this->dropdownQuery->findById($id, $languageCode);
     }
 
+    /** {@inheritDoc} */
     public function dropdownFindByCode(string $code, ?string $languageCode = null): ?CurrencyDropdownItemDTO
     {
         return $this->dropdownQuery->findByCode($code, $languageCode);
     }
 
+    /** {@inheritDoc} */
     public function dropdownListAll(?string $languageCode = null): CurrencyDropdownCollectionDTO
     {
         return $this->dropdownQuery->listAllForDropdown($languageCode);
     }
 
+    /** {@inheritDoc} */
     public function dropdownListActive(?string $languageCode = null): CurrencyDropdownCollectionDTO
     {
         return $this->dropdownQuery->listActiveForDropdown($languageCode);
@@ -186,6 +132,7 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface
     //  Decimal places read
     // ------------------------------------------------------------------ //
 
+    /** {@inheritDoc} */
     public function decimalPlacesForCode(string $code): ?int
     {
         return $this->decimalPlacesReader->decimalPlacesForCode($code);

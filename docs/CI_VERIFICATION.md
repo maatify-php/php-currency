@@ -26,7 +26,7 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 4. `composer update --no-interaction --prefer-dist --no-progress` (§5، §6)
 5. `composer check-platform-reqs` بلا أي تجاوز للمنصة (§5، §7.1)
 6. `php -l` على كل ملفات PHP تحت `src/` و`tests/` و`scripts/` (§8)
-7. `vendor/bin/phpstan analyse --no-progress` — level max، بلا baseline ولا suppressions (§8)
+7. `vendor/bin/phpstan analyse --no-progress` — level max على `src/` و`tests/`، بلا baseline ولا suppressions (§8، §21)
 8. `vendor/bin/phpunit --display-all-issues --fail-on-all-issues` (§8) — يشمل اختبار عقد ملف السكيما `tests/Unit/Schema/SchemaFileContractTest.php` الذي يفحص `schema/currency.sql` وقواعد SQL في `src/` دون قاعدة بيانات
 9. `bash scripts/check-whitespace.sh` — `git diff --check` + فحص المسافات الزائدة وعلامات الدمج في كل الملفات المتتبّعة (§8)
 10. `composer audit --no-interaction --abandoned=fail` مع حظر متغيرات تخفيف السياسة (§5.1، §9)

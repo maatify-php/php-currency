@@ -51,7 +51,7 @@ final class PdoCurrencyDecimalPlacesReaderTest extends TestCase
     /** @param array<string, string>|null $captured */
     private function pdoReturning(mixed $column, ?array &$captured): PDO
     {
-        $stmt = $this->createStub(PDOStatement::class);
+        $stmt = self::createStub(PDOStatement::class);
         $stmt->method('execute')->willReturnCallback(static function (?array $params = null) use (&$captured): bool {
             $captured = $params;
 
@@ -59,7 +59,7 @@ final class PdoCurrencyDecimalPlacesReaderTest extends TestCase
         });
         $stmt->method('fetchColumn')->willReturn($column);
 
-        $pdo = $this->createStub(PDO::class);
+        $pdo = self::createStub(PDO::class);
         $pdo->method('prepare')->willReturn($stmt);
 
         return $pdo;

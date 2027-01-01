@@ -85,8 +85,7 @@ final class CurrencyCommandServiceTest extends TestCase
     public function create_withoutPrecisionIsATypeError(): void
     {
         $this->expectException(\ArgumentCountError::class);
-        /** @phpstan-ignore-next-line deliberately missing the required argument */
-        new CreateCurrencyCommand('XYZ', 'x');
+        (new \ReflectionClass(CreateCurrencyCommand::class))->newInstanceArgs(['XYZ', 'x']);
     }
 
     // ------------------------------------------------------------------ //

@@ -20,6 +20,8 @@ fail() {
 }
 
 if [ -n "${BASE_REF}" ]; then
+    git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1 \
+        || fail "comparison base ref is unavailable: ${BASE_REF}"
     echo "==> git diff --check ${BASE_REF}...HEAD"
     git diff --check "${BASE_REF}...HEAD" || fail "whitespace defects in committed diff against ${BASE_REF}"
 else

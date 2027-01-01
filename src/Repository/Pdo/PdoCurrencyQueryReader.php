@@ -4,27 +4,26 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Repository\Pdo;
 
-use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
-use Maatify\Currency\Contract\CurrencyLanguageDirectoryInterface;
+use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
-use Maatify\Currency\DTO\CurrencyLanguageDTO;
-use Maatify\Currency\DTO\CurrencyTranslationDTO;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
+use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use PDO;
 use PDOStatement;
 
 final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 {
+    private const CURRENCY_TABLE = 'maa_currency_currencies';
+    private const CONTENT_TABLE = 'maa_currency_currency_contents';
+
     /**
-     * Currency reads on the package tables (`maa_currency_currencies`, `maa_currency_currency_translations`).
-     * The language side of the translation reads (which languages exist, their code and name, the active ones)
-     * comes from the Host-provided `CurrencyLanguageDirectoryInterface`; the Package never reads a Host language
-     * table or depends on a language package. The reader merges the two sides by language id in PHP and builds
-     * every `CurrencyTranslationDTO` through `CurrencyTranslationDTO::fromRow()` with the same keys.
+     * Currency reads on the package tables (`maa_currency_currencies`,
+     * `maa_currency_currency_contents`). Content matching is exact on the
+     * requested nullable language code; the Package performs no implicit
+     * language fallback and never reads a Host language table.
      */
     public function __construct(
         private readonly PDO $pdo,
-        private readonly CurrencyLanguageDirectoryInterface $languages,
     ) {}
 
     // ================================================================== //
@@ -50,82 +49,68 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         int     $perPage,
         ?string $globalSearch,
         array   $columnFilters,
-        ?int    $languageId = null,
+        ?string $languageCode = null,
     ): array {
         $page   = max(1, $page);
         $limit  = max(1, min(200, $perPage));
         $offset = ($page - 1) * $limit;
 
-        $where  = [];
-        $params = [];
+        [$selectExtra, $join, $joinParams] = $this->contentJoin($languageCode);
 
-        // ── Global search (code + name only — base table columns) ──
+        $where  = [];
+        $params = $joinParams;
+
+        // ── Global search (code + exact-language content name) ──
         if ($globalSearch !== null && trim($globalSearch) !== '') {
-            $where[]               = '(c.`code` LIKE :global_text OR c.`name` LIKE :global_text)';
-            $params['global_text'] = '%' . $this->escapeLike(trim($globalSearch)) . '%';
+            $where[]                = '(c.`code` LIKE :global_text OR ct.`name` LIKE :global_text)';
+            $params[':global_text'] = '%' . $this->escapeLike(trim($globalSearch)) . '%';
         }
 
         // ── Column filters ─────────────────────────────────────────
         if (isset($columnFilters['is_active'])) {
-            $where[]               = 'c.`is_active` = :is_active';
-            $params['is_active']   = (int) $columnFilters['is_active'];
+            $where[]              = 'c.`is_active` = :is_active';
+            $params[':is_active'] = (int) $columnFilters['is_active'];
         }
 
         if (isset($columnFilters['code'])) {
-            $where[]         = 'c.`code` = :code';
-            $params['code']  = strtoupper(trim((string) $columnFilters['code']));
+            $where[]        = 'c.`code` = :code';
+            $params[':code'] = strtoupper(trim((string) $columnFilters['code']));
         }
 
         if (isset($columnFilters['name'])) {
-            $where[]        = 'c.`name` LIKE :name';
-            $params['name'] = '%' . $this->escapeLike(trim((string) $columnFilters['name'])) . '%';
+            $where[]        = 'ct.`name` LIKE :name';
+            $params[':name'] = '%' . $this->escapeLike(trim((string) $columnFilters['name'])) . '%';
         }
 
         if (isset($columnFilters['id'])) {
             $where[]      = 'c.`id` = :id';
-            $params['id'] = (int) $columnFilters['id'];
+            $params[':id'] = (int) $columnFilters['id'];
         }
 
         $whereSql = $where !== [] ? 'WHERE ' . implode(' AND ', $where) : '';
 
-        // ── Translation JOIN (optional — for display_name only) ────
-        [$selectExtra, $join, $joinParams] = $this->buildTranslationJoin($languageId);
-
         // ── Total (unfiltered) ─────────────────────────────────────
-        $total = $this->scalarInt('SELECT COUNT(*) FROM `maa_currency_currencies`');
+        $total = $this->scalarInt('SELECT COUNT(*) FROM `' . self::CURRENCY_TABLE . '`');
 
         // ── Filtered count ─────────────────────────────────────────
         $stmtFiltered = $this->prepareOrFail(
-            "SELECT COUNT(*) FROM `maa_currency_currencies` AS c {$whereSql}",
+            'SELECT COUNT(*) FROM `' . self::CURRENCY_TABLE . '` AS c ' . $join . ' ' . $whereSql,
         );
-        foreach ($params as $key => $value) {
-            $stmtFiltered->bindValue(':' . $key, $value);
-        }
-        $stmtFiltered->execute();
+        $this->executeWithParams($stmtFiltered, $params);
         $filtered = (int) $stmtFiltered->fetchColumn();
 
         // ── Data page ──────────────────────────────────────────────
-        // Translation JOIN uses positional ?, filters use :named params.
-        // Bind join params first (positional), then named filter + pagination params.
-        $stmt = $this->prepareOrFail("
-            SELECT c.*, {$selectExtra}
-            FROM   `maa_currency_currencies` AS c
-            {$join}
-            {$whereSql}
-            ORDER BY c.`display_order` ASC, c.`id` ASC
-            LIMIT :limit OFFSET :offset
-        ");
-
-        $pos = 1;
-        foreach ($joinParams as $v) {
-            $stmt->bindValue($pos++, $v, PDO::PARAM_INT);
-        }
-        foreach ($params as $key => $value) {
-            $stmt->bindValue(':' . $key, $value);
-        }
-        $stmt->bindValue(':limit',  $limit,  PDO::PARAM_INT);
-        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
-        $stmt->execute();
+        $stmt = $this->prepareOrFail(
+            'SELECT c.*, ' . $selectExtra . '
+             FROM `' . self::CURRENCY_TABLE . '` AS c
+             ' . $join . '
+             ' . $whereSql . '
+             ORDER BY c.`display_order` ASC, c.`id` ASC
+             LIMIT :limit OFFSET :offset',
+        );
+        $params[':limit']  = $limit;
+        $params[':offset'] = $offset;
+        $this->executeWithParams($stmt, $params);
 
         /** @var list<CurrencyDTO> $data */
         $data = array_map(
@@ -145,40 +130,27 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     }
 
     // ================================================================== //
-    //  Website list
+    //  Website list — active only
     // ================================================================== //
 
-    /**
-     * {@inheritDoc}
-     *
-     * @return list<CurrencyDTO>
-     */
-    public function listActiveCurrencies(?int $languageId = null): array
+    /** {@inheritDoc} */
+    public function listActiveCurrencies(?string $languageCode = null): array
     {
-        [$selectExtra, $join, $joinParams] = $this->buildTranslationJoin($languageId);
+        [$selectExtra, $join, $joinParams] = $this->contentJoin($languageCode);
 
-        $sql = "
-            SELECT c.*, {$selectExtra}
-            FROM   `maa_currency_currencies` AS c
-            {$join}
-            WHERE  c.`is_active` = 1
-            ORDER BY c.`display_order` ASC, c.`id` ASC
-        ";
+        $stmt = $this->prepareOrFail(
+            'SELECT c.*, ' . $selectExtra . '
+             FROM `' . self::CURRENCY_TABLE . '` AS c
+             ' . $join . '
+             WHERE c.`is_active` = 1
+             ORDER BY c.`display_order` ASC, c.`id` ASC',
+        );
+        $this->executeWithParams($stmt, $joinParams);
 
-        $stmt = $this->prepareOrFail($sql);
-        $pos  = 1;
-        foreach ($joinParams as $v) {
-            $stmt->bindValue($pos++, $v, PDO::PARAM_INT);
-        }
-        $stmt->execute();
-
-        /** @var list<CurrencyDTO> $result */
-        $result = array_map(
+        return array_map(
             static fn (array $row): CurrencyDTO => CurrencyDTO::fromRow($row),
             $this->fetchAllAssoc($stmt),
         );
-
-        return $result;
     }
 
     // ================================================================== //
@@ -186,110 +158,85 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function findById(int $id, ?int $languageId = null): ?CurrencyDTO
+    public function findById(int $id, ?string $languageCode = null): ?CurrencyDTO
     {
-        [$selectExtra, $join, $joinParams] = $this->buildTranslationJoin($languageId);
+        [$selectExtra, $join, $joinParams] = $this->contentJoin($languageCode);
 
-        $sql = "
-            SELECT c.*, {$selectExtra}
-            FROM   `maa_currency_currencies` AS c
-            {$join}
-            WHERE  c.`id` = ?
-            LIMIT  1
-        ";
-
-        $stmt = $this->prepareOrFail($sql);
-        $pos  = 1;
-        foreach ($joinParams as $v) {
-            $stmt->bindValue($pos++, $v, PDO::PARAM_INT);
-        }
-        $stmt->bindValue($pos, $id, PDO::PARAM_INT);
-        $stmt->execute();
+        $stmt = $this->prepareOrFail(
+            'SELECT c.*, ' . $selectExtra . '
+             FROM `' . self::CURRENCY_TABLE . '` AS c
+             ' . $join . '
+             WHERE c.`id` = :id
+             LIMIT 1',
+        );
+        $this->executeWithParams($stmt, $joinParams + [':id' => $id]);
 
         $row = $this->fetchAssoc($stmt);
 
-        return $row !== null ? CurrencyDTO::fromRow($row) : null;
+        return $row === null ? null : CurrencyDTO::fromRow($row);
     }
 
     /** {@inheritDoc} */
-    public function findByCode(string $code, ?int $languageId = null): ?CurrencyDTO
+    public function findByCode(string $code, ?string $languageCode = null): ?CurrencyDTO
     {
-        [$selectExtra, $join, $joinParams] = $this->buildTranslationJoin($languageId);
+        [$selectExtra, $join, $joinParams] = $this->contentJoin($languageCode);
 
-        $sql = "
-            SELECT c.*, {$selectExtra}
-            FROM   `maa_currency_currencies` AS c
-            {$join}
-            WHERE  c.`code` = ?
-            LIMIT  1
-        ";
-
-        $stmt = $this->prepareOrFail($sql);
-        $pos  = 1;
-        foreach ($joinParams as $v) {
-            $stmt->bindValue($pos++, $v, PDO::PARAM_INT);
-        }
-        $stmt->bindValue($pos, strtoupper($code));
-        $stmt->execute();
-
-        $row = $this->fetchAssoc($stmt);
-
-        return $row !== null ? CurrencyDTO::fromRow($row) : null;
-    }
-
-    // ================================================================== //
-    //  Translation management — single lookup
-    // ================================================================== //
-
-    /**
-     * {@inheritDoc}
-     *
-     * Two reads: the currency's translation row (from `maa_currency_currency_translations`) and the language (from
-     * the Host-provided `CurrencyLanguageDirectoryInterface::findLanguageById()`). Returns `null` when there is no
-     * translation row, and also when the Host does not know that language id; a language that exists is enough,
-     * active or not.
-     */
-    public function findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO
-    {
         $stmt = $this->prepareOrFail(
-            'SELECT ct.id, ct.language_id, ct.name, ct.created_at, ct.updated_at
-             FROM `maa_currency_currency_translations` ct
-             WHERE ct.`currency_id` = ? AND ct.`language_id` = ?
+            'SELECT c.*, ' . $selectExtra . '
+             FROM `' . self::CURRENCY_TABLE . '` AS c
+             ' . $join . '
+             WHERE c.`code` = :code
              LIMIT 1',
         );
-        $stmt->execute([$currencyId, $languageId]);
+        $params = $joinParams + [':code' => strtoupper(trim($code))];
+        $this->executeWithParams($stmt, $params);
 
         $row = $this->fetchAssoc($stmt);
-        if ($row === null) {
-            return null;
-        }
 
-        // The language comes from the Host-provided directory; a translation row of a language the Host does not
-        // know is not returned.
-        $language = $this->languages->findLanguageById($languageId);
-
-        return $language === null ? null : CurrencyTranslationDTO::fromRow([
-            ...$row,
-            'language_code' => $language->code,
-            'language_name' => $language->name,
-        ]);
+        return $row === null ? null : CurrencyDTO::fromRow($row);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @param  array<string, int|string> $columnFilters
-     * @return array{
-     *     data:       list<CurrencyTranslationDTO>,
-     *     pagination: array{
-     *         page:     int,
-     *         per_page: int,
-     *         total:    int,
-     *         filtered: int
-     *     }
-     * }
-     */
-    public function listTranslationsForCurrencyPaginated(
+    // ================================================================== //
+    //  Content management (admin)
+    // ================================================================== //
+
+    /** {@inheritDoc} */
+    public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
+    {
+        $stmt = $this->prepareOrFail(
+            'SELECT `id`, `currency_id`, `language_code`, `name`, `created_at`, `updated_at`
+             FROM `' . self::CONTENT_TABLE . '`
+             WHERE `currency_id` = :currency_id AND `language_code` <=> :language_code
+             LIMIT 1',
+        );
+        $this->executeWithParams($stmt, [
+            ':currency_id'   => $currencyId,
+            ':language_code' => $languageCode,
+        ]);
+
+        $row = $this->fetchAssoc($stmt);
+
+        return $row === null ? null : CurrencyContentDTO::fromRow($row);
+    }
+
+    /** {@inheritDoc} */
+    public function findContentById(int $contentId): ?CurrencyContentDTO
+    {
+        $stmt = $this->prepareOrFail(
+            'SELECT `id`, `currency_id`, `language_code`, `name`, `created_at`, `updated_at`
+             FROM `' . self::CONTENT_TABLE . '`
+             WHERE `id` = :id
+             LIMIT 1',
+        );
+        $this->executeWithParams($stmt, [':id' => $contentId]);
+
+        $row = $this->fetchAssoc($stmt);
+
+        return $row === null ? null : CurrencyContentDTO::fromRow($row);
+    }
+
+    /** {@inheritDoc} */
+    public function listContentsForCurrencyPaginated(
         int     $currencyId,
         int     $page,
         int     $perPage,
@@ -300,98 +247,51 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         $limit  = max(1, min(200, $perPage));
         $offset = ($page - 1) * $limit;
 
-        $globalTerm = $globalSearch !== null && trim($globalSearch) !== '' ? trim($globalSearch) : null;
-
-        // ── This currency's translation rows by language id, with the SQL-side match flags of the text searches ──
-        $select = 'ct.`id`, ct.`language_id`, ct.`name`, ct.`created_at`, ct.`updated_at`';
         $params = [':currency_id' => $currencyId];
+        $where  = ['`currency_id` = :currency_id'];
 
-        if ($globalTerm !== null) {
-            $select .= ', (ct.`name` LIKE :global_text) AS m_global';
-            $params[':global_text'] = '%' . $this->escapeLike($globalTerm) . '%';
+        if ($globalSearch !== null && trim($globalSearch) !== '') {
+            $where[]                = '(`name` LIKE :global_text OR `language_code` LIKE :global_text)';
+            $params[':global_text'] = '%' . $this->escapeLike(trim($globalSearch)) . '%';
+        }
+
+        if (isset($columnFilters['language_code'])) {
+            $where[]                     = '`language_code` = :filter_language_code';
+            $params[':filter_language_code'] = (string) $columnFilters['language_code'];
         }
 
         if (isset($columnFilters['name'])) {
-            $select .= ', (ct.`name` LIKE :trans_name) AS m_name';
-            $params[':trans_name'] = '%' . $this->escapeLike((string) $columnFilters['name']) . '%';
+            $where[]        = '`name` LIKE :name';
+            $params[':name'] = '%' . $this->escapeLike(trim((string) $columnFilters['name'])) . '%';
         }
 
-        $stmt = $this->prepareOrFail('SELECT ' . $select . ' FROM `maa_currency_currency_translations` ct WHERE ct.`currency_id` = :currency_id');
-        $stmt->execute($params);
+        $whereSql = 'WHERE ' . implode(' AND ', $where);
 
-        /** @var array<int, array<string, mixed>> $translations */
-        $translations = [];
-        foreach ($this->fetchAllAssoc($stmt) as $row) {
-            $languageId = $row['language_id'] ?? null;
-            if (is_int($languageId) || is_string($languageId)) {
-                $translations[(int) $languageId] = $row;
-            }
-        }
-
-        // ── Active languages come from the Host-provided directory; merged by language id ──
-        $activeLanguages = $this->languages->listActiveLanguages();
-        usort(
-            $activeLanguages,
-            static fn (CurrencyLanguageDTO $a, CurrencyLanguageDTO $b): int => $a->id <=> $b->id,
+        $total = $this->scalarInt(
+            'SELECT COUNT(*) FROM `' . self::CONTENT_TABLE . '` WHERE `currency_id` = :currency_id',
+            [':currency_id' => $currencyId],
         );
 
-        $languageIdFilter = isset($columnFilters['language_id']) ? (int) $columnFilters['language_id'] : null;
-        $codeFilter       = isset($columnFilters['language_code']) ? (string) $columnFilters['language_code'] : '';
-        $nameFilter       = isset($columnFilters['language_name']) ? (string) $columnFilters['language_name'] : '';
+        $stmtFiltered = $this->prepareOrFail(
+            'SELECT COUNT(*) FROM `' . self::CONTENT_TABLE . '` ' . $whereSql,
+        );
+        $this->executeWithParams($stmtFiltered, $params);
+        $filtered = (int) $stmtFiltered->fetchColumn();
 
-        $kept = [];
-        if ($languageIdFilter === null || $languageIdFilter >= 1) {
-            foreach ($activeLanguages as $language) {
-                if ($languageIdFilter !== null && $language->id !== $languageIdFilter) {
-                    continue;
-                }
-
-                if ($codeFilter !== '' && stripos($language->code, $codeFilter) === false) {
-                    continue;
-                }
-
-                if ($nameFilter !== '' && stripos($language->name, $nameFilter) === false) {
-                    continue;
-                }
-
-                $translation = $translations[$language->id] ?? null;
-
-                if ($globalTerm !== null
-                    && stripos($language->code, $globalTerm) === false
-                    && stripos($language->name, $globalTerm) === false
-                    && !($translation !== null && $this->matched($translation, 'm_global'))
-                ) {
-                    continue;
-                }
-
-                if (isset($columnFilters['name']) && !($translation !== null && $this->matched($translation, 'm_name'))) {
-                    continue;
-                }
-
-                // has_translation: '1' = row exists, '0' = no row yet
-                // Checks ct.id IS NOT NULL — consistent with CurrencyTranslationDTO::hasTranslation()
-                if (isset($columnFilters['has_translation'])) {
-                    $val = (string) $columnFilters['has_translation'];
-                    if (($val === '1' && $translation === null) || ($val === '0' && $translation !== null)) {
-                        continue;
-                    }
-                }
-
-                $kept[] = [$language, $translation];
-            }
-        }
+        $stmt = $this->prepareOrFail(
+            'SELECT `id`, `currency_id`, `language_code`, `name`, `created_at`, `updated_at`
+             FROM `' . self::CONTENT_TABLE . '`
+             ' . $whereSql . '
+             ORDER BY (`language_code` IS NULL) ASC, `language_code` ASC, `id` ASC
+             LIMIT :limit OFFSET :offset',
+        );
+        $params[':limit']  = $limit;
+        $params[':offset'] = $offset;
+        $this->executeWithParams($stmt, $params);
 
         $data = [];
-        foreach (array_slice($kept, $offset, $limit) as [$language, $translation]) {
-            $data[] = CurrencyTranslationDTO::fromRow([
-                'id'            => $translation['id'] ?? null,
-                'language_id'   => $language->id,
-                'language_code' => $language->code,
-                'language_name' => $language->name,
-                'name'          => $translation['name'] ?? null,
-                'created_at'    => $translation['created_at'] ?? null,
-                'updated_at'    => $translation['updated_at'] ?? null,
-            ]);
+        foreach ($this->fetchAllAssoc($stmt) as $row) {
+            $data[] = CurrencyContentDTO::fromRow($row);
         }
 
         return [
@@ -399,8 +299,8 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             'pagination' => [
                 'page'     => $page,
                 'per_page' => $limit,
-                'total'    => count($activeLanguages),
-                'filtered' => count($kept),
+                'total'    => $total,
+                'filtered' => $filtered,
             ],
         ];
     }
@@ -413,49 +313,35 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     public function maxDisplayOrder(): int
     {
         return $this->scalarInt(
-            'SELECT COALESCE(MAX(`display_order`), 0) FROM `maa_currency_currencies`',
+            'SELECT COALESCE(MAX(`display_order`), 0) FROM `' . self::CURRENCY_TABLE . '`',
         );
     }
 
     // ================================================================== //
-    //  Private — currency list JOIN builder
+    //  Private — content join builder
     // ================================================================== //
 
     /**
-     * Builds the SELECT fragment + LEFT JOIN for the currency display name.
+     * Builds the SELECT fragment + LEFT JOIN for exact-language content.
      *
-     * @return array{0: string, 1: string, 2: list<int>}
+     * @return array{0: string, 1: string, 2: array<string, string|null>}
      *   [selectExtra, joinClause, bindParams]
      */
-    private function buildTranslationJoin(?int $languageId): array
+    private function contentJoin(?string $languageCode): array
     {
-        if ($languageId === null) {
-            return [
-                'NULL AS `translated_name`, NULL AS `translation_language_id`',
-                '',
-                [],
-            ];
-        }
-
         return [
-            'COALESCE(ct.`name`, c.`name`) AS `translated_name`, ? AS `translation_language_id`',
-            'LEFT JOIN `maa_currency_currency_translations` ct
-                    ON ct.`currency_id` = c.`id` AND ct.`language_id` = ?',
-            [$languageId, $languageId],
+            'ct.`name` AS `name`, :content_language_select AS `content_language_code`',
+            'LEFT JOIN `' . self::CONTENT_TABLE . '` ct ON ct.`currency_id` = c.`id` AND ct.`language_code` <=> :content_language_join',
+            [
+                ':content_language_select' => $languageCode,
+                ':content_language_join'   => $languageCode,
+            ],
         ];
     }
 
     // ================================================================== //
     //  Private — shared utilities
     // ================================================================== //
-
-    /**
-     * @param array<string, mixed> $translation
-     */
-    private function matched(array $translation, string $flag): bool
-    {
-        return in_array($translation[$flag] ?? 0, [1, '1', true], true);
-    }
 
     private function escapeLike(string $value): string
     {
@@ -470,6 +356,18 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         }
 
         return $stmt;
+    }
+
+    /**
+     * @param array<string, int|string|null> $params
+     */
+    private function executeWithParams(PDOStatement $stmt, array $params): void
+    {
+        foreach ($params as $key => $value) {
+            $type = $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+            $stmt->bindValue($key, $value, $type);
+        }
+        $stmt->execute();
     }
 
     /**
@@ -498,12 +396,12 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     }
 
     /**
-     * @param list<int|string> $params
+     * @param array<string, int|string|null> $params
      */
     private function scalarInt(string $sql, array $params = []): int
     {
         $stmt = $this->prepareOrFail($sql);
-        $stmt->execute($params);
+        $this->executeWithParams($stmt, $params);
         $val = $stmt->fetchColumn();
 
         return is_numeric($val) ? (int) $val : 0;

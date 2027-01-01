@@ -3,7 +3,7 @@
 > **Namespace:** `Maatify\Currency`
 > **Composer:** `maatify/currency`
 > **PHP:** 8.4+
-> **Dependencies:** `maatify/exceptions` and `maatify/php-persistence`. Language identity is Host-owned and supplied through the Host-provided `CurrencyLanguageDirectoryInterface`; the Package has no dependency on a language package or Host language table.
+> **Dependencies:** `maatify/exceptions` and `maatify/php-persistence`. Language identity is Host-owned `language_code` content identity where `NULL` is the single unlocalized scope; the Package has no dependency on a language package or Host language table and performs no implicit fallback.
 
 ---
 
@@ -30,12 +30,11 @@ Source Topology: Single Capability
 
 ```
 src/
-├── Command/       5 command objects            ← immutable data carriers
-├── Contract/      2 host-owned boundaries      ← CurrencyFinancialUsageCheckerInterface,
-│                                                  CurrencyLanguageDirectoryInterface
-├── DTO/           CurrencyDTO, CurrencyTranslationDTO, CurrencyLanguageDTO,
+├── Command/       6 command objects            ← immutable data carriers
+├── Contract/      1 host-owned boundary        ← CurrencyFinancialUsageCheckerInterface
+├── DTO/           CurrencyDTO, CurrencyContentDTO,
 │                  CurrencyDropdownItemDTO, CurrencyDropdownCollectionDTO
-├── Exception/     6 exceptions + interface     ← all extend maatify/exceptions
+├── Exception/     7 exceptions + interface     ← all extend maatify/exceptions
 ├── Repository/    5 repository contracts       ← Maatify\Currency\Repository
 │   └── Pdo/       4 PDO classes                ← SQL only, no business logic
 └── Service/       CurrencyQueryService, CurrencyCommandService
@@ -57,9 +56,9 @@ Controllers must depend on the two **Services**. The repositories are infrastruc
 paginate(
     int     $page          = 1,
     int     $perPage       = 20,   // capped at 200
-    ?string $globalSearch  = null, // searches: code, name, symbol
-    array   $columnFilters = [],   // keys: 'is_active' (bool), 'code' (string)
-    ?int    $languageId    = null, // null = no translation JOIN
+    ?string $globalSearch  = null, // searches: code, exact-language content name
+    array   $columnFilters = [],   // keys: 'is_active', 'code', 'name', 'id'
+    ?string $languageCode  = null, // exact content identity; null = unlocalized (language_code IS NULL)
 ): array{
     data:       list<CurrencyDTO>,
     pagination: array{ page: int, per_page: int, total: int, filtered: int }
@@ -69,71 +68,53 @@ paginate(
 ### Currency List (Website)
 
 ```php
-activeList(?int $languageId = null): list<CurrencyDTO>
+activeList(?string $languageCode = null): list<CurrencyDTO>
 // Returns active currencies only, ordered by display_order ASC
-// Pass $languageId to get COALESCE-translated names
+// The exact content row for $languageCode (null = unlocalized) fills CurrencyDTO::$name;
+// there is no implicit fallback to another language or to unlocalized content
 ```
 
 ### Single-Record Lookups
 
 ```php
-getById(int $id, ?int $languageId = null): CurrencyDTO   // throws CurrencyNotFoundException
-getByCode(string $code, ?int $languageId = null): CurrencyDTO  // throws CurrencyNotFoundException
+getById(int $id, ?string $languageCode = null): CurrencyDTO   // throws CurrencyNotFoundException
+getByCode(string $code, ?string $languageCode = null): CurrencyDTO  // throws CurrencyNotFoundException
 ```
 
-### Translation Management (Admin)
+### Content Management (Admin)
+
+Content identity is `(currency_id, language_code)`:
+
+- `language_code = NULL` is the single unlocalized content identity.
+- A non-NULL `language_code` is an exact-language content identity.
+- The Package performs only syntactic/storage language validation; the Host
+  owns semantic language support, fallback, and locale policy.
+- Reads are exact-match only: the Package performs no implicit fallback to
+  another language or to the unlocalized row.
 
 ```php
-// Admin standard: paginated + filterable — all active languages shown,
-// including those without a translation row (translatedName = null)
-listTranslationsPaginated(
+listContentsPaginated(
     int     $currencyId,
     int     $page          = 1,
     int     $perPage       = 20,
-    ?string $globalSearch  = null,   // searches: language name, code, translated name
+    ?string $globalSearch  = null,   // searches: content name and language_code fragment
     array   $columnFilters = [],     // keys below
 ): array{
-    data:       list<CurrencyTranslationDTO>,
+    data:       list<CurrencyContentDTO>,   // stored rows only, non-null language first, unlocalized last
     pagination: array{ page: int, per_page: int, total: int, filtered: int }
 }
 
 // columnFilters keys:
-//   'language_id'      (int)     — exact match
-//   'language_code'    (string)  — LIKE
-//   'language_name'    (string)  — LIKE
-//   'name'             (string)  — LIKE on translated name
-//   'has_translation'  ('1'|'0') — filter translated / untranslated
+//   'language_code' (string) — exact match on a non-null language code
+//   'name'          (string) — contains match on the content name
 
-// Check a specific (currency, language) pair
-// Returns null if no translation exists yet or the Host language directory does not know languageId
-// (use to detect vs COALESCE fallback)
-findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO
+// Exact content lookup for one (currency, language) identity
+// Returns null when no content row exists for that exact identity (no fallback)
+findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
+
+// Content lookup by its own row identity
+getContentById(int $contentId): ?CurrencyContentDTO
 ```
-
-### Host-Provided Language Boundary
-
-Language identity and activation are owned by the Host; the Package has no
-dependency on a language package or Host language table and stores no language
-registry. Bind an implementation of `CurrencyLanguageDirectoryInterface`:
-
-```php
-interface CurrencyLanguageDirectoryInterface
-{
-    /** @return list<CurrencyLanguageDTO> active languages, ordered by ascending id */
-    public function listActiveLanguages(): array;
-
-    /** Returns one language by id (active or inactive), or null when unknown. */
-    public function findLanguageById(int $languageId): ?CurrencyLanguageDTO;
-}
-
-// CurrencyLanguageDTO: { id: int, code: string, name: string }
-```
-
-`listTranslationsPaginated()` merges these active languages with the currency's
-translation rows and returns an empty list when the Host has no active
-languages. `findTranslation()` returns `null` when the Host does not know the
-language id. The Host owns language identity validation when writing a
-translation with `upsertTranslation()`.
 
 ---
 
@@ -146,12 +127,11 @@ create(CreateCurrencyCommand $command): CurrencyDTO
 // throws CurrencyCodeAlreadyExistsException
 
 // CreateCurrencyCommand:
-//   code:         string  — ISO 4217 (normalised to UPPERCASE)
-//   name:         string  — base name (English / default locale)
-//   symbol:       string  — ISO glyph ($, €, …)
-//   decimalPlaces:int     — REQUIRED, 0..4 (ISO 4217 minor units)
-//   isActive:     bool    — default: true
-//   displayOrder: int     — 0 = auto-append (atomic MAX+1 in SQL, no race)
+//   code:          string  — ISO 4217 (normalised to UPPERCASE)
+//   symbol:        string  — ISO glyph ($, €, …)
+//   decimalPlaces: int     — REQUIRED, 0..4 (ISO 4217 minor units)
+//   isActive:      bool    — default: true
+// display_order is assigned by the Package Ordering API (append to end).
 ```
 
 ### Update
@@ -164,8 +144,9 @@ update(UpdateCurrencyCommand $command): CurrencyDTO
 // If displayOrder changed → surrounding rows re-sorted atomically (FOR UPDATE + transaction)
 
 // UpdateCurrencyCommand:
-//   id, code, name, symbol, isActive,
+//   id, code, symbol, isActive,
 //   decimalPlaces: ?int — null leaves the stored value untouched
+// Names are not part of the structural currency update; use the content commands.
 ```
 
 ### Protection after financial use
@@ -214,69 +195,75 @@ reorder(int $id, int $newOrder): void
 // Moving UP   (newOrder < oldOrder): rows in [new, old) slide DOWN by 1
 ```
 
-### Translation Upsert
+### Content Create
 
 ```php
-upsertTranslation(UpsertCurrencyTranslationCommand $command): CurrencyTranslationDTO
-// throws CurrencyNotFoundException
-// INSERT … ON DUPLICATE KEY UPDATE — safe to call whether row exists or not
+createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
+// throws CurrencyNotFoundException, CurrencyContentAlreadyExistsException
 
-// UpsertCurrencyTranslationCommand:
-//   currencyId: int, languageId: int, translatedName: string
+// CreateCurrencyContentCommand:
+//   currencyId:   int
+//   languageCode: string|null — null is the unlocalized identity; non-NULL is exact language
+//   name:         string
 ```
 
-### Translation Delete
+### Content Update
 
 ```php
-deleteTranslation(DeleteCurrencyTranslationCommand $command): void
-// throws CurrencyNotFoundException
-// Silent no-op if the translation row does not exist
-// After deletion → queries automatically return the COALESCE base-name fallback
+updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
+// throws CurrencyContentNotFoundException
 
-// DeleteCurrencyTranslationCommand:
-//   currencyId: int, languageId: int
+// UpdateCurrencyContentCommand:
+//   contentId: int, name: string
+// The owning currency and language identity are immutable.
+```
+
+### Content Delete
+
+```php
+deleteContent(DeleteCurrencyContentCommand $command): void
+// throws CurrencyContentNotFoundException
+
+// DeleteCurrencyContentCommand:
+//   contentId: int
 ```
 
 ---
 
 ## DTOs
 
-Both DTOs implement `JsonSerializable` — `json_encode($dto)` and `json_encode($list)` work directly in the controller without a manual conversion call.
+All DTOs implement `JsonSerializable` — `json_encode($dto)` and `json_encode($list)` work directly in the controller without a manual conversion call.
 
 ### CurrencyDTO
 
 ```php
 $dto->id              // int
 $dto->code            // string  — ISO 4217 (always UPPERCASE)
-$dto->name            // string  — base name, always present
 $dto->symbol          // string  — ISO glyph, never translated
 $dto->decimalPlaces   // int|null — 0..4, null = not configured
 $dto->isActive        // bool
 $dto->displayOrder    // int
 $dto->createdAt       // string
 $dto->updatedAt       // string|null
-$dto->translatedName  // string|null — null when no $languageId was passed
-$dto->languageId      // int|null    — the language that was queried
+$dto->name            // string|null — exact-language content name; null when absent (no fallback)
+$dto->languageCode    // string|null — the exact content language requested (null = unlocalized)
 
-$dto->displayName()    // string — translatedName ?? name (best available name)
-$dto->jsonSerialize()  // array{id, code, name, symbol, decimal_places, is_active, display_order,
-                       //        created_at, updated_at, translated_name, language_id}
+$dto->hasContent()     // bool — ($name !== null)
+$dto->jsonSerialize()  // array{id, code, symbol, decimal_places, is_active, display_order,
+                       //        created_at, updated_at, name, language_code}
 ```
 
-### CurrencyTranslationDTO
+### CurrencyContentDTO
 
 ```php
-$dto->id              // int|null    — null = no translation row yet
-$dto->languageId      // int
-$dto->languageCode    // string      — e.g. "ar", "ar-EG"
-$dto->languageName    // string      — e.g. "Arabic"
-$dto->translatedName  // string|null — null = no translation row yet
-$dto->createdAt       // string|null — null = no translation row yet
+$dto->id              // int
+$dto->currencyId      // int
+$dto->languageCode    // string|null — null = unlocalized content identity
+$dto->name            // string      — stored content name
+$dto->createdAt       // string
 $dto->updatedAt       // string|null
 
-$dto->hasTranslation()  // bool — ($translatedName !== null)
-$dto->jsonSerialize()   // array{id, language_id, language_code, language_name,
-                        //        translated_name, has_translation, created_at, updated_at}
+$dto->jsonSerialize()  // array{id, currency_id, language_code, name, created_at, updated_at}
 ```
 
 ---
@@ -288,8 +275,9 @@ All exceptions implement `CurrencyExceptionInterface` and extend `maatify/except
 | Exception | Family | HTTP | When thrown |
 |---|---|---|---|
 | `CurrencyNotFoundException` | NotFound | 404 | Currency id / code not found |
-| `CurrencyTranslationNotFoundException` | NotFound | 404 | Translation row not found after upsert (infrastructure guard) |
+| `CurrencyContentNotFoundException` | NotFound | 404 | Currency content row not found by content id |
 | `CurrencyCodeAlreadyExistsException` | Conflict | 409 | Duplicate ISO 4217 code on create or update |
+| `CurrencyContentAlreadyExistsException` | Conflict | 409 | Content already exists for the exact `(currency_id, language_code)` identity |
 | `CurrencyInvalidArgumentException` | Validation | 400 | `newOrder < 1` · bad DTO field type |
 | `CurrencyPrecisionLockedException` | Validation | 400 | `code` or an already configured `decimal_places` changed on a currency used financially (or no usage checker bound) |
 | `CurrencyPersistenceException` | System | 500 | PDO prepare failure · unexpected column type · DI container mismatch |
@@ -304,22 +292,25 @@ catch (CurrencyNotFoundException $e) { ... }
 
 ---
 
-## Translation Listing Behaviour
+## Content Listing Behaviour
 
 ```
-listTranslations($currencyId)
-└── active languages from the Host-provided CurrencyLanguageDirectoryInterface (ordered by id),
-    merged by language_id with this currency's maa_currency_currency_translations rows (a language without one
-    shows null translation columns)
+listContentsPaginated($currencyId)
+└── stored rows of maa_currency_currency_contents for this currency only
+    (non-null language codes first ascending, unlocalized NULL last)
 
-Result for a DB with 3 languages [ar, en, fr], currency has only ar translated:
+Result for a currency with content rows for ar, en, and the unlocalized NULL identity:
 
   [
-    { language_code: "ar", translatedName: "دولار أمريكي", has_translation: true  }
-    { language_code: "en", translatedName: null,           has_translation: false }
-    { language_code: "fr", translatedName: null,           has_translation: false }
+    { language_code: "ar", name: "دولار أمريكي" },
+    { language_code: "en", name: "US Dollar" },
+    { language_code: null, name: "US Dollar" }
   ]
 ```
+
+No implicit fallback is performed: requesting `languageCode = "fr"` returns
+`name = null` when no exact `fr` content row exists, and the Host decides how
+to resolve locale fallback or defaults.
 
 ---
 
@@ -331,7 +322,7 @@ The package-owned SQL contract lives in [`schema/currency.sql`](schema/currency.
 
 ```sql
 maa_currency_currencies              -- ISO 4217 code, symbol, decimal_places (0..4, NULL = not configured), display_order
-maa_currency_currency_translations   -- one row per (currency_id, language_id) pair
+maa_currency_currency_contents       -- one row per (currency_id, language_code); NULL = unlocalized identity
 ```
 
 Key constraints:
@@ -339,11 +330,12 @@ Key constraints:
 ```sql
 maa_currency_currencies.code              UNIQUE
 maa_currency_currencies.decimal_places    CHECK (NULL or 0..4)
-maa_currency_currency_translations.(currency_id, language_id)  UNIQUE
-fk_maa_currency_currency_translations_currency  ON DELETE CASCADE
+maa_currency_currency_contents.(currency_id, language_code_identity)  UNIQUE
+fk_maa_currency_currency_contents_currency  ON DELETE CASCADE
 ```
 
-`maa_currency_currency_translations.language_id` is a Host-provided language
-identity with no foreign key and no JOIN to a Host table. The Package schema
-creates only its own two tables; it does not create, read, or drop a language
-table.
+`maa_currency_currency_contents.language_code` is nullable: `NULL` is the single
+unlocalized content identity and a non-NULL value is an exact-language identity.
+The Host owns semantic language support, fallback, and locale policy; the schema
+stores only a `language_code` string with no foreign key and no JOIN to a Host
+table. The Package schema creates only its own two tables.

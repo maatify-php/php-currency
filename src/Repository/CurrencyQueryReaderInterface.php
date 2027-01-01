@@ -4,29 +4,31 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Repository;
 
+use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
-use Maatify\Currency\DTO\CurrencyTranslationDTO;
 
 /**
- * Read side — all queries on `maa_currency_currencies` + `maa_currency_currency_translations`.
+ * Read side — currency rows and exact-language currency content rows.
  *
- * ── Language / COALESCE behaviour (list + lookup) ───────────────────────
+ * ── Exact content matching (no implicit fallback) ───────────────────────
  *
- *  $languageId = null
- *      No JOIN. CurrencyDTO::$translatedName is null.
+ *  $languageCode = null
+ *      Joins `maa_currency_currency_contents` for the exact unlocalized
+ *      identity (`language_code IS NULL`). `CurrencyDTO::$name` is null when
+ *      the currency has no unlocalized content row.
  *
- *  $languageId = int
- *      LEFT JOIN maa_currency_currency_translations ON (currency_id, language_id).
- *      COALESCE(ct.name, c.name) → translatedName is ALWAYS a non-null string.
- *      Call findTranslation() if you need to know whether a real row exists.
+ *  $languageCode = string
+ *      Joins the exact-language content row (`language_code = $languageCode`).
+ *      No implicit fallback to another language or to unlocalized content is
+ *      performed; `CurrencyDTO::$name` is null when no content row exists for
+ *      that exact identity. The Host owns any fallback policy.
  *
- * ── Translation listing (admin) ──────────────────────────────────────────
+ * ── Translation/content identity ─────────────────────────────────────────
  *
- *  listTranslationsForCurrencyPaginated() takes the active languages from the Host-provided
- *  `CurrencyLanguageDirectoryInterface` and merges the currency's translation rows by language id, so every
- *  active language is represented, including those without a translation row. The DTO's $translatedName is null
- *  for untranslated languages — callers use this to render "Add translation".
- *  All admin translation queries use the paginated form.
+ *  Content identity is `(currency_id, language_code)` where `NULL` is the
+ *  single unlocalized identity. The Package performs only syntactic/storage
+ *  language validation; the Host owns semantic language support and locale
+ *  policy. No Host language table is read or joined.
  */
 interface CurrencyQueryReaderInterface
 {
@@ -35,7 +37,7 @@ interface CurrencyQueryReaderInterface
     // ================================================================== //
 
     /**
-     * @param  array<string, int|string> $columnFilters  Allowed: is_active, code
+     * @param  array<string, int|string> $columnFilters  Allowed: is_active, code, name, id
      * @return array{
      *     data:       list<CurrencyDTO>,
      *     pagination: array{
@@ -51,7 +53,7 @@ interface CurrencyQueryReaderInterface
         int     $perPage,
         ?string $globalSearch,
         array   $columnFilters,
-        ?int    $languageId = null,
+        ?string $languageCode = null,
     ): array;
 
     // ================================================================== //
@@ -59,47 +61,46 @@ interface CurrencyQueryReaderInterface
     // ================================================================== //
 
     /** @return list<CurrencyDTO> */
-    public function listActiveCurrencies(?int $languageId = null): array;
+    public function listActiveCurrencies(?string $languageCode = null): array;
 
     // ================================================================== //
     //  Single-record lookups
     // ================================================================== //
 
-    public function findById(int $id, ?int $languageId = null): ?CurrencyDTO;
+    public function findById(int $id, ?string $languageCode = null): ?CurrencyDTO;
 
-    public function findByCode(string $code, ?int $languageId = null): ?CurrencyDTO;
+    public function findByCode(string $code, ?string $languageCode = null): ?CurrencyDTO;
 
     // ================================================================== //
-    //  Translation management (admin)
+    //  Content management (admin)
     // ================================================================== //
 
     /**
-     * Returns the translation row enriched with language identity, or null
-     * if no translation exists for the given (currency_id, language_id) pair.
-     *
-     * Two reads: the currency's translation row and the language from the Host-provided
-     * `CurrencyLanguageDirectoryInterface`; `null` when there is no translation row or the Host does not know that
-     * language id (active or not is not checked). The returned DTO has no null translation fields.
-     * Use this to distinguish a real translation from a COALESCE fallback.
+     * Returns the exact content row for `(currencyId, languageCode)`, or null
+     * when absent. A null `languageCode` looks up the unlocalized identity.
+     * No fallback to another language is performed.
      */
-    public function findTranslation(int $currencyId, int $languageId): ?CurrencyTranslationDTO;
+    public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO;
 
     /**
-     * Returns ALL active languages from the Host-provided `CurrencyLanguageDirectoryInterface` merged by language
-     * id with the currency's translation rows. Languages without a translation row have $dto->translatedName === null.
+     * Returns one content row by its own identity, or null when absent.
+     */
+    public function findContentById(int $contentId): ?CurrencyContentDTO;
+
+    /**
+     * Returns the stored content rows of one currency (localized rows plus
+     * the unlocalized row when present), ordered with non-null language codes
+     * first in ascending order and the unlocalized row last.
      *
-     * Paginated, searchable, filterable — standard admin query pattern.
+     * Column filters supported:
+     *   language_code (string) — exact match on a non-null language code
+     *   name          (string) — contains match on the content name
      *
-     * columnFilters supported keys:
-     *   language_id      (int)    — exact match
-     *   language_code    (string) — LIKE
-     *   language_name    (string) — LIKE
-     *   name             (string) — LIKE on translated name
-     *   has_translation  ('0'|'1') — filter by whether translation row exists
+     * Global search matches the content name or language code fragment.
      *
      * @param  array<string, int|string> $columnFilters
      * @return array{
-     *     data:       list<CurrencyTranslationDTO>,
+     *     data:       list<CurrencyContentDTO>,
      *     pagination: array{
      *         page:     int,
      *         per_page: int,
@@ -108,7 +109,7 @@ interface CurrencyQueryReaderInterface
      *     }
      * }
      */
-    public function listTranslationsForCurrencyPaginated(
+    public function listContentsForCurrencyPaginated(
         int     $currencyId,
         int     $page,
         int     $perPage,

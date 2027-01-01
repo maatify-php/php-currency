@@ -14,8 +14,7 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
  * HTTP    : 409
  * Category: CONFLICT
  */
-final class CurrencyCodeAlreadyExistsException extends GenericConflictMaatifyException
-    implements CurrencyExceptionInterface
+final class CurrencyCodeAlreadyExistsException extends GenericConflictMaatifyException implements CurrencyExceptionInterface
 {
     public static function withCode(string $code): self
     {

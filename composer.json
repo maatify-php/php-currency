@@ -1,19 +1,28 @@
 {
   "name": "maatify/currency",
-  "description": "Standalone Currencies Module — ISO 4217 currency management with PDO repositories (DI-agnostic)",
+  "description": "ISO 4217 currency management with direct PDO repositories",
+  "keywords": [
+    "currency",
+    "currencies",
+    "iso-4217",
+    "money",
+    "pdo",
+    "php",
+    "maatify"
+  ],
+  "homepage": "https://github.com/maatify-php/php-currency",
   "type": "library",
   "license": "proprietary",
-  "require": {
-    "php": "^8.4",
-    "ext-pdo": "*",
-    "ext-pdo_mysql": "*",
-    "maatify/exceptions": "^1.1",
-    "maatify/php-persistence": "^1.2"
-  },
-  "require-dev": {
-    "phpstan/phpstan": "^2.4",
-    "phpstan/phpstan-strict-rules": "^2.1",
-    "phpunit/phpunit": "^13.5"
+  "authors": [
+    {
+      "name": "Maatify",
+      "email": "support@maatify.dev",
+      "homepage": "https://maatify.dev"
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/maatify-php/php-currency/issues",
+    "source": "https://github.com/maatify-php/php-currency"
   },
   "autoload": {
     "psr-4": {
@@ -25,7 +34,49 @@
       "Maatify\\Currency\\Tests\\": "tests/"
     }
   },
+  "require": {
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "maatify/exceptions": "^1.1",
+    "maatify/php-persistence": "^1.2",
+    "php": "^8.4"
+  },
+  "require-dev": {
+    "friendsofphp/php-cs-fixer": "^3.95",
+    "phpstan/phpstan": "^2.4",
+    "phpstan/phpstan-strict-rules": "^2.1",
+    "phpunit/phpunit": "^12.5 || ^13.5"
+  },
+  "scripts": {
+    "analyse": "phpstan analyse --no-progress --memory-limit=512M",
+    "format": "php-cs-fixer fix",
+    "format:check": "php-cs-fixer fix --dry-run --diff",
+    "test": "phpunit --display-all-issues --fail-on-all-issues",
+    "test:unit": "phpunit --testsuite unit --display-all-issues --fail-on-all-issues"
+  },
   "config": {
-    "sort-packages": true
-  }
+    "optimize-autoloader": true,
+    "sort-packages": true,
+    "platform": {
+      "php": "8.4.0"
+    },
+    "policy": {
+      "advisories": {
+        "block": true,
+        "audit": "fail"
+      },
+      "malware": {
+        "block": true,
+        "block-scope": "all",
+        "audit": "fail"
+      },
+      "abandoned": {
+        "block": false,
+        "audit": "fail"
+      }
+    },
+    "allow-plugins": false
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
 }

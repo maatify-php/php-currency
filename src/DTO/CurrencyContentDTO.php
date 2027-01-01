@@ -31,12 +31,12 @@ final readonly class CurrencyContentDTO implements JsonSerializable
     public static function fromRow(array $row): self
     {
         return new self(
-            id:           self::int($row['id']),
-            currencyId:   self::int($row['currency_id']),
+            id: self::int($row['id']),
+            currencyId: self::int($row['currency_id']),
             languageCode: self::nullableString($row['language_code'] ?? null),
-            name:         self::string($row['name']),
-            createdAt:    self::string($row['created_at']),
-            updatedAt:    self::nullableString($row['updated_at'] ?? null),
+            name: self::string($row['name']),
+            createdAt: self::string($row['created_at']),
+            updatedAt: self::nullableString($row['updated_at'] ?? null),
         );
     }
 

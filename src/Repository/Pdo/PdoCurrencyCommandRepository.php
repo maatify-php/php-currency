@@ -57,7 +57,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
             $displayOrder = $this->orderingManager->getNextPositionForUpdate(
                 $this->pdo,
                 $this->orderingConfig(),
-                null
+                null,
             );
 
             $stmt = $this->prepareOrFail(
@@ -173,7 +173,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 $this->orderingConfig(),
                 null,
                 $id,
-                $newOrder
+                $newOrder,
             );
 
             if ($moved) {
@@ -300,7 +300,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     public function withLockedCurrency(int $id, Closure $write): CurrencyDTO
     {
         return (new PdoTransactionRunner($this->pdo))->run(
-            fn (): CurrencyDTO => $write($this->fetchDtoOrFail($id, lock: true)),
+            fn(): CurrencyDTO => $write($this->fetchDtoOrFail($id, lock: true)),
         );
     }
 

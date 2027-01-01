@@ -13,8 +13,7 @@ use Maatify\Exceptions\Exception\NotFound\ResourceNotFoundMaatifyException;
  * HTTP    : 404
  * Category: NOT_FOUND
  */
-final class CurrencyNotFoundException extends ResourceNotFoundMaatifyException
-    implements CurrencyExceptionInterface
+final class CurrencyNotFoundException extends ResourceNotFoundMaatifyException implements CurrencyExceptionInterface
 {
     public static function withId(int $id): self
     {

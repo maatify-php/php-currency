@@ -49,7 +49,7 @@ final readonly class CurrencyDropdownCollectionDTO implements IteratorAggregate,
     {
         return array_map(
             static fn(CurrencyDropdownItemDTO $item): array => $item->jsonSerialize(),
-            $this->items
+            $this->items,
         );
     }
 }

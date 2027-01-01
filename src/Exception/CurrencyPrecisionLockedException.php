@@ -14,8 +14,7 @@ use Maatify\Exceptions\Exception\Validation\InvalidArgumentMaatifyException;
  * HTTP    : 400
  * Category: VALIDATION
  */
-final class CurrencyPrecisionLockedException extends InvalidArgumentMaatifyException
-    implements CurrencyExceptionInterface
+final class CurrencyPrecisionLockedException extends InvalidArgumentMaatifyException implements CurrencyExceptionInterface
 {
     public static function codeChange(string $code): self
     {

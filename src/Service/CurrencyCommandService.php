@@ -51,10 +51,10 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         $this->assertCodeIsUnique($code, excludeId: null);
 
         return $this->commandRepo->create(new CreateCurrencyCommand(
-            code:          $code,
-            symbol:        $command->symbol,
+            code: $code,
+            symbol: $command->symbol,
             decimalPlaces: $command->decimalPlaces,
-            isActive:      $command->isActive,
+            isActive: $command->isActive,
         ));
     }
 
@@ -71,7 +71,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         if ($this->commandRepo instanceof CurrencyWriteScopeInterface) {
             return $this->commandRepo->withLockedCurrency(
                 $command->id,
-                fn (CurrencyDTO $existing): CurrencyDTO => $this->updateCurrency($command, $existing),
+                fn(CurrencyDTO $existing): CurrencyDTO => $this->updateCurrency($command, $existing),
             );
         }
         $existing = $this->queryReader->findById($command->id);
@@ -93,10 +93,10 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         $this->assertRestrictedChangesAllowed($existing, $code, $command->decimalPlaces);
 
         return $this->commandRepo->update(new UpdateCurrencyCommand(
-            id:            $command->id,
-            code:          $code,
-            symbol:        $command->symbol,
-            isActive:      $command->isActive,
+            id: $command->id,
+            code: $code,
+            symbol: $command->symbol,
+            isActive: $command->isActive,
             decimalPlaces: $command->decimalPlaces,
         ));
     }
@@ -109,7 +109,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         if ($this->commandRepo instanceof CurrencyWriteScopeInterface) {
             return $this->commandRepo->withLockedCurrency(
                 $command->id,
-                fn (): CurrencyDTO => $this->commandRepo->updateStatus($command),
+                fn(): CurrencyDTO => $this->commandRepo->updateStatus($command),
             );
         }
         $this->assertExists($command->id);

@@ -20,8 +20,7 @@ use Maatify\Exceptions\Exception\System\SystemMaatifyException;
  * Category: SYSTEM
  * Code    : DATABASE_CONNECTION_FAILED
  */
-final class CurrencyPersistenceException extends SystemMaatifyException
-    implements CurrencyExceptionInterface
+final class CurrencyPersistenceException extends SystemMaatifyException implements CurrencyExceptionInterface
 {
     protected function defaultErrorCode(): ErrorCodeEnum
     {

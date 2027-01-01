@@ -1,6 +1,6 @@
 # AGENTS.md — maatify/currency
 
-هذا المستودع مكتبة Composer مستقلة (`maatify/currency`) تعتمد **Selective Pinned Adoption** من المصدر المركزي `Maatify-ltd/php-engineering-standards`.
+هذا المستودع مكتبة Composer مستقلة (`maatify/currency`) تعتمد **Selective Pinned Adoption** من المصدر المركزي `maatify-php/php-engineering-standards`.
 
 ## سلطة المعايير والسياق
 

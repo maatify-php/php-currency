@@ -16,13 +16,13 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
  */
 final class CurrencyContentAlreadyExistsException extends GenericConflictMaatifyException implements CurrencyExceptionInterface
 {
-    /** Creates the conflict for an existing exact content identity; null is unlocalized. */
-    public static function for(int $currencyId, ?string $languageCode): self
+    /** Creates the conflict for an existing exact content identity; null is unlocalized; the driver failure is preserved when supplied. */
+    public static function for(int $currencyId, ?string $languageCode, ?\Throwable $previous = null): self
     {
         return new self(sprintf(
             'Currency content already exists for currency id %d and language %s.',
             $currencyId,
             $languageCode === null ? 'NULL (unlocalized)' : '"' . $languageCode . '"',
-        ));
+        ), 0, $previous);
     }
 }

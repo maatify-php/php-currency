@@ -76,6 +76,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
      * @throws CurrencyCodeAlreadyExistsException
      * @throws CurrencyInvalidArgumentException   when decimalPlaces is outside 0..4
      * @throws CurrencyPrecisionLockedException   when a used currency changes code or decimal_places
+     * @throws CurrencyPersistenceException       when PDO storage fails
      */
     public function update(UpdateCurrencyCommand $command): CurrencyDTO
     {
@@ -114,6 +115,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
 
     /**
      * @throws CurrencyNotFoundException
+     * @throws CurrencyPersistenceException when PDO storage fails
      */
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
     {
@@ -131,6 +133,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
     /**
      * @throws CurrencyNotFoundException
      * @throws CurrencyInvalidArgumentException  when $newOrder < 1
+     * @throws CurrencyPersistenceException      when PDO storage fails
      */
     public function reorder(int $id, int $newOrder): void
     {
@@ -154,6 +157,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
      * repository with `CurrencyContentAlreadyExistsException`.
      *
      * @throws CurrencyNotFoundException  when the currency does not exist
+     * @throws CurrencyPersistenceException when PDO storage fails
      */
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
     {
@@ -166,6 +170,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
      * Replaces the name of an existing content row.
      *
      * @throws CurrencyContentNotFoundException when the content row does not exist
+     * @throws CurrencyPersistenceException when PDO storage fails
      */
     public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
     {
@@ -180,6 +185,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
      * Deletes an existing content row.
      *
      * @throws CurrencyContentNotFoundException when the content row does not exist
+     * @throws CurrencyPersistenceException when PDO storage fails
      */
     public function deleteContent(DeleteCurrencyContentCommand $command): void
     {

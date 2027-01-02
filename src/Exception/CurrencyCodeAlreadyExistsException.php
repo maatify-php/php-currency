@@ -16,9 +16,9 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
  */
 final class CurrencyCodeAlreadyExistsException extends GenericConflictMaatifyException implements CurrencyExceptionInterface
 {
-    /** Creates the conflict for an already-used normalized currency code. */
-    public static function withCode(string $code): self
+    /** Creates the conflict for an already-used normalized currency code; the driver failure is preserved when supplied. */
+    public static function withCode(string $code, ?\Throwable $previous = null): self
     {
-        return new self(sprintf('A currency with code "%s" already exists.', $code));
+        return new self(sprintf('A currency with code "%s" already exists.', $code), 0, $previous);
     }
 }

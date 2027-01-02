@@ -11,11 +11,10 @@ use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 
 #[CoversClass(CurrencyPersistenceException::class)]
 /**
- * Unit coverage for the persistence exception factory messages, error code, and previous chaining.
+ * Unit coverage for the persistence exception factory messages, error code, and previous preservation.
  */
 final class CurrencyPersistenceExceptionTest extends TestCase
 {
@@ -27,13 +26,6 @@ final class CurrencyPersistenceExceptionTest extends TestCase
         self::assertSame(ErrorCodeEnum::DATABASE_CONNECTION_FAILED, $prepare->getErrorCode());
         self::assertStringContainsString('SELECT 1', $prepare->getMessage());
 
-        $column = CurrencyPersistenceException::unexpectedColumnType('decimal_places', 7);
-        self::assertStringContainsString('decimal_places', $column->getMessage());
-        self::assertStringContainsString('7', $column->getMessage());
-
-        $container = CurrencyPersistenceException::containerTypeMismatch('ExampleContract');
-        self::assertStringContainsString('ExampleContract', $container->getMessage());
-
         $ordering = CurrencyPersistenceException::orderingMoveNotApplied(7);
         self::assertStringContainsString('not applied', $ordering->getMessage());
         self::assertStringContainsString('7', $ordering->getMessage());
@@ -42,10 +34,6 @@ final class CurrencyPersistenceExceptionTest extends TestCase
         $wrappedPdo = CurrencyPersistenceException::fromPdoException($pdoFailure);
         self::assertSame($pdoFailure, $wrappedPdo->getPrevious());
         self::assertSame('pdo failure', $wrappedPdo->getMessage());
-
-        $throwable = new RuntimeException('unexpected');
-        $wrappedThrowable = CurrencyPersistenceException::fromThrowable($throwable);
-        self::assertSame($throwable, $wrappedThrowable->getPrevious());
-        self::assertSame('unexpected', $wrappedThrowable->getMessage());
+        self::assertSame(ErrorCodeEnum::DATABASE_CONNECTION_FAILED, $wrappedPdo->getErrorCode());
     }
 }

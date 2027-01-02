@@ -114,7 +114,11 @@ The Package is framework-agnostic. The Host wires the services and owns the PDO 
 
 ## Exceptions
 
-Package failures implement `CurrencyExceptionInterface` and extend `maatify/exceptions` families. Catch the named exception you need or the marker interface; see the Package Reference for the complete table.
+Package-defined failures implement `CurrencyExceptionInterface` and extend `maatify/exceptions` families. Catch the named exception you need or the marker interface; see the Package Reference for the complete table and wrapper contract.
+
+PDO storage failures from package repositories are wrapped in `CurrencyPersistenceException` with the original `PDOException` preserved as `previous`. A documented MySQL duplicate-key failure (`errorInfo` SQLSTATE `23000`, driver code `1062`) on the code/content unique constraints maps to `CurrencyCodeAlreadyExistsException` or `CurrencyContentAlreadyExistsException` with the original driver exception preserved as `previous`. Arbitrary `Throwable` instances are not blindly wrapped.
+
+External throwables from delegated `maatify/php-persistence` operations (`OrderingExecutionException`, `TransactionExecutionException`, `PaginationExecutionException`, and related package exceptions) and exceptions raised by the Host-provided `CurrencyFinancialUsageCheckerInterface` callback propagate unchanged; they are not package-defined exceptions and do not implement `CurrencyExceptionInterface`.
 
 ## Security and Trust Boundaries
 

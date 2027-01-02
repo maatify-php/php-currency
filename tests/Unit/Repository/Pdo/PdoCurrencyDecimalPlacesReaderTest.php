@@ -64,6 +64,35 @@ final class PdoCurrencyDecimalPlacesReaderTest extends TestCase
         (new PdoCurrencyDecimalPlacesReader($pdo))->decimalPlacesForCode('USD');
     }
 
+    #[Test]
+    public function pdo_failures_are_wrapped_and_preserve_previous(): void
+    {
+        $executeFailure = new \PDOException('execute failed');
+        $executeStmt = self::createStub(PDOStatement::class);
+        $executeStmt->method('execute')->willThrowException($executeFailure);
+        $executePdo = self::createStub(PDO::class);
+        $executePdo->method('prepare')->willReturn($executeStmt);
+        try {
+            (new PdoCurrencyDecimalPlacesReader($executePdo))->decimalPlacesForCode('USD');
+            self::fail('PDO execute throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($executeFailure, $e->getPrevious());
+        }
+
+        $fetchFailure = new \PDOException('fetch failed');
+        $fetchStmt = self::createStub(PDOStatement::class);
+        $fetchStmt->method('execute')->willReturn(true);
+        $fetchStmt->method('fetchColumn')->willThrowException($fetchFailure);
+        $fetchPdo = self::createStub(PDO::class);
+        $fetchPdo->method('prepare')->willReturn($fetchStmt);
+        try {
+            (new PdoCurrencyDecimalPlacesReader($fetchPdo))->decimalPlacesForCode('USD');
+            self::fail('PDO fetch throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($fetchFailure, $e->getPrevious());
+        }
+    }
+
     /** @param array<string, string>|null $captured */
     private function pdoReturning(mixed $column, ?array &$captured): PDO
     {

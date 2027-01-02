@@ -8,9 +8,14 @@ use Maatify\Exceptions\Enum\ErrorCodeEnum;
 use Maatify\Exceptions\Exception\System\SystemMaatifyException;
 
 /**
- * Thrown when a low-level persistence operation fails inside the currency
- * infrastructure layer (PDO prepare/execution failure, malformed stored value,
- * unresolved Host-wired dependency, or an undone ordering move settlement).
+ * Thrown when a low-level PDO storage operation fails inside the currency
+ * infrastructure layer (PDO prepare/execution/fetch failure) or when an
+ * ordering move is reported as undone for an existing target.
+ *
+ * PDO failures are wrapped at repository boundaries with the original
+ * `PDOException` preserved as `previous`. Arbitrary Throwables are not
+ * blindly wrapped; shared `maatify/php-persistence` exceptions and Host
+ * callback throwables propagate unchanged.
  *
  * Extends SystemMaatifyException (abstract) directly — the concrete sibling
  * DatabaseConnectionMaatifyException is final and cannot be inherited.
@@ -38,35 +43,10 @@ final class CurrencyPersistenceException extends SystemMaatifyException implemen
         return new self(sprintf('PDO::prepare() failed for query: %s', $sql));
     }
 
-    /** Creates the failure for a stored column value whose type violates the row contract. */
-    public static function unexpectedColumnType(string $column, int $id): self
-    {
-        return new self(
-            sprintf('Column "%s" for currency id %d has an unexpected type.', $column, $id),
-        );
-    }
-
-    /** Creates the failure for a Host-wired dependency that does not implement the expected type. */
-    public static function containerTypeMismatch(string $expected): self
-    {
-        return new self(
-            sprintf('DI container did not return an instance of %s.', $expected),
-        );
-    }
-
     /**
-     * Wraps a raw \PDOException that was not handled by domain-specific logic.
+     * Wraps a raw PDO driver failure from the repository storage boundary.
      */
     public static function fromPdoException(\PDOException $e): self
-    {
-        return new self($e->getMessage(), 0, $e);
-    }
-
-    /**
-     * Wraps any unexpected \Throwable that escaped the infrastructure layer.
-     * Only call this after confirming the exception is NOT a CurrencyExceptionInterface.
-     */
-    public static function fromThrowable(\Throwable $e): self
     {
         return new self($e->getMessage(), 0, $e);
     }

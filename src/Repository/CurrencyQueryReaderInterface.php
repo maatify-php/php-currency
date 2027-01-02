@@ -33,6 +33,10 @@ use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
  *  single unlocalized identity. The Package performs only syntactic/storage
  *  language validation; the Host owns semantic language support and locale
  *  policy. No Host language table is read or joined.
+ *
+ *  PDO storage failures are wrapped in `CurrencyPersistenceException` preserving
+ *  the original `PDOException`; exceptions from delegated
+ *  `maatify/php-persistence` pagination operations propagate unchanged.
  */
 interface CurrencyQueryReaderInterface
 {

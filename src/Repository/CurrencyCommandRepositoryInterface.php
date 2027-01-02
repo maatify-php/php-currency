@@ -19,6 +19,10 @@ use Maatify\Currency\DTO\CurrencyDTO;
  * Content identity is `(currency_id, language_code)` where a null
  * `language_code` is the single unlocalized identity. The Host owns semantic
  * language validation and locale/fallback policy.
+ *
+ * PDO storage failures are wrapped in `CurrencyPersistenceException` preserving
+ * the original `PDOException`; exceptions from delegated
+ * `maatify/php-persistence` operations propagate unchanged.
  */
 interface CurrencyCommandRepositoryInterface
 {

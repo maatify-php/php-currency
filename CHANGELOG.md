@@ -20,7 +20,8 @@ No version has been published to an external Composer distribution yet. The entr
 - Real MySQL Integration suite under `tests/Integration/` (schema constraints, CRUD, exact content identity, financial protection, pagination, ordering, transaction rollback, repeatability) with repository-owned `compose.integration.yaml` / `scripts/with-integration-db.sh` orchestration for MySQL 8.0.16 and 8.4.
 - Repository-owned schema integrity checks for content language codes, names, minor units, and internal currency/content referential links.
 - Reproducible external Consumer Verification Harness (`tests/Consumer/consumer-workflow.php`, `scripts/verify-consumer.sh`, `scripts/cvh/run-consumer.sh`) that installs the package into a clean Composer consumer project outside the package root with production autoload, applies the installed artifact's schema, and runs the documented public API workflow twice against fresh disposable MySQL.
-- Pinned CI quality gates (`CI Gate` and `Governance Gate`): PHP 8.4/8.5/8.6 compatibility matrix, lowest-supported dependencies on PHP 8.4, fail-closed Composer audit, PHPStan level max over `src/`, `tests/`, and `examples/`, PHP CS Fixer `@PER-CS3x0` dry-run, fail-closed Consumer Verification Harness gate, and workflow linting.
+- Real MySQL concurrency Integration tests (`tests/Integration/ConcurrencyIntegrationTest.php`, `tests/Integration/concurrency-worker.php`) covering concurrent standalone creates on empty and existing scopes, concurrent reorders, and serialized concurrent updates through the locked write scope.
+- Pinned CI quality gates (`CI Gate` and `Governance Gate`): PHP 8.4/8.5/8.6 compatibility matrix, lowest-supported dependencies on PHP 8.4 including the Integration suite, Integration on PHP 8.4/8.6 with MySQL 8.0.16/8.4, fail-closed Composer audit, PHPStan level max over `src/`, `tests/`, and `examples/`, PHP CS Fixer `@PER-CS3x0` dry-run, fail-closed Consumer Verification Harness gate, and workflow linting.
 
 ### Changed
 
@@ -33,6 +34,7 @@ No version has been published to an external Composer distribution yet. The entr
 
 - Content identity now distinguishes `NULL` language from every non-NULL language using a collation-equivalent generated identity digest.
 - Ordering creation and reorder operations delegate to `maatify/php-persistence`; the command repository returns `bool` for reorder and no longer relies on a local shifting implementation.
+- Standalone currency creation uses bounded persistence deadlock replay (up to 3 MySQL deadlocks) and maps residual PDO failures to `CurrencyPersistenceException` with the original exception preserved, including when a caller-owned transaction is joined without replay.
 
 ### Security
 

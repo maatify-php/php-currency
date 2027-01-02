@@ -168,6 +168,7 @@ $commands->reorder($currency->id, 1);
 - Validation and protection: `CurrencyInvalidArgumentException` (decimal places outside 0..4, `newOrder < 1`, unexpected DTO row type) and `CurrencyPrecisionLockedException`.
 - Storage/ordering: `CurrencyPersistenceException` covers PDO failures and an ordering move reported as undone for an existing target.
 - The Host owns its transaction on the provided PDO. Operations that use `PdoTransactionRunner` (cursor creation, locked update/status, ordering) join a caller-owned transaction and do not commit it; standalone calls commit their own transaction. For a live **MySQL** connection, use the schema shipped for this repository on a fresh database; do not reuse data from earlier schema drafts.
+- Concurrency: standalone `create()` uses bounded persistence deadlock replay (up to 3 MySQL deadlocks). Caller-owned transactions are never replayed by the Package; deadlocks and lock-wait timeouts propagate as `CurrencyPersistenceException` (with the original `PDOException` as `previous` on `create()`), and the Host owns retry/serialization. Concurrent `update()`/`updateStatus()` calls serialize on the locked currency row, and concurrent `reorder()` calls serialize through the persistence ordering scope lock. Successful concurrent creations/reorders preserve the unique contiguous `display_order` sequence.
 
 ## Examples
 

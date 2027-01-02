@@ -61,44 +61,46 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
          * display_order is owned by the maatify/php-persistence Ordering API.
          * The locking next-position read runs inside a persistence-owned
          * transaction (or joins a caller-owned one) and the insert is committed
-         * with that transaction.
+         * with that transaction. Owned transactions use the persistence deadlock
+         * replay for the locking-read contention; caller-owned transactions are
+         * never replayed and their deadlock/lock-timeout boundary stays with the Host.
          */
-        return (new PdoTransactionRunner($this->pdo))->run(function () use ($command): CurrencyDTO {
-            $displayOrder = $this->orderingManager->getNextPositionForUpdate(
-                $this->pdo,
-                $this->orderingConfig(),
-                null,
-            );
+        try {
+            return (new PdoTransactionRunner($this->pdo, maxDeadlockRetries: 3))->run(function () use ($command): CurrencyDTO {
+                $displayOrder = $this->orderingManager->getNextPositionForUpdate(
+                    $this->pdo,
+                    $this->orderingConfig(),
+                    null,
+                );
 
-            $stmt = $this->prepareOrFail(
-                'INSERT INTO `' . self::CURRENCY_TABLE . '`
-                     (`code`, `symbol`, `decimal_places`, `is_active`, `display_order`)
-                 VALUES
-                     (:code, :symbol, :decimal_places, :is_active, :display_order)',
-            );
+                $stmt = $this->prepareOrFail(
+                    'INSERT INTO `' . self::CURRENCY_TABLE . '`
+                         (`code`, `symbol`, `decimal_places`, `is_active`, `display_order`)
+                     VALUES
+                         (:code, :symbol, :decimal_places, :is_active, :display_order)',
+                );
 
-            // strtoupper is intentionally repeated here — the repository must not
-            // assume callers always go through CurrencyCommandService.
-            $params = [
-                ':code'           => strtoupper($command->code),
-                ':symbol'         => $command->symbol,
-                ':decimal_places' => $command->decimalPlaces,
-                ':is_active'      => $command->isActive ? 1 : 0,
-                ':display_order'  => $displayOrder,
-            ];
+                // strtoupper is intentionally repeated here — the repository must not
+                // assume callers always go through CurrencyCommandService.
+                $params = [
+                    ':code'           => strtoupper($command->code),
+                    ':symbol'         => $command->symbol,
+                    ':decimal_places' => $command->decimalPlaces,
+                    ':is_active'      => $command->isActive ? 1 : 0,
+                    ':display_order'  => $displayOrder,
+                ];
 
-            try {
                 $stmt->execute($params);
-            } catch (\PDOException $e) {
-                // MySQL error 1062: Duplicate entry — the UNIQUE KEY on `code` fired.
-                if ($this->isDuplicateKeyError($e)) {
-                    throw CurrencyCodeAlreadyExistsException::withCode($command->code);
-                }
-                throw CurrencyPersistenceException::fromPdoException($e);
-            }
 
-            return $this->fetchDtoOrFail((int) $this->pdo->lastInsertId());
-        });
+                return $this->fetchDtoOrFail((int) $this->pdo->lastInsertId());
+            });
+        } catch (\PDOException $e) {
+            // MySQL error 1062: Duplicate entry — the UNIQUE KEY on `code` fired.
+            if ($this->isDuplicateKeyError($e)) {
+                throw CurrencyCodeAlreadyExistsException::withCode($command->code);
+            }
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
     }
 
     // ================================================================== //

@@ -34,7 +34,7 @@ COMPOSER_PHAR=/path/to/composer-2.11.3.phar bash scripts/verify-local.sh
 - Cover behavior changes through the relevant public contract or service/repository entry point.
 - Maintain Unit coverage for domain validation, DTOs, schema contracts, and service/repository behavior.
 - PHPStan level max covers `src/`, `tests/`, and `examples/`; do not add baselines or inline suppressions merely to make checks pass.
-- Changes to SQL, schema constraints, locking, ordering, or transactions require verification through the real MySQL Integration suite (`composer test:integration`; disposable MySQL `8.0.16`/`8.4` via `compose.integration.yaml` and `scripts/with-integration-db.sh`). Add Integration coverage with the change that introduces or alters such behavior.
+- Changes to SQL, schema constraints, locking, ordering, or transactions require verification through the real MySQL Integration suite (`composer test:integration`; disposable MySQL `8.0.16`/`8.4` via `compose.integration.yaml` and `scripts/with-integration-db.sh`). Add Integration and concurrency coverage with the change that introduces or alters such behavior.
 - Every maintained PHP example must pass syntax and static validation; runnable database examples require a fresh disposable MySQL database with `schema/currency.sql` installed.
 
 ## Pull requests

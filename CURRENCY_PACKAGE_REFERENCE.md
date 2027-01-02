@@ -436,6 +436,13 @@ create(CreateCurrencyCommand $command): CurrencyDTO
 - `display_order` is assigned by `maatify/php-persistence` Ordering API through
   `getNextPositionForUpdate()` inside `PdoTransactionRunner` (the write and
   position allocation commit together; a caller-owned transaction is joined).
+- Concurrency: an owned standalone transaction uses the persistence deadlock
+  replay (up to 3 MySQL deadlock replays); successful concurrent standalone
+  creations receive distinct sequence positions. When contention exhausts the
+  bounded replay, or when a caller-owned transaction is joined (no replay),
+  the PDO failure surfaces as `CurrencyPersistenceException` with the original
+  `PDOException` as `previous`, leaving no partial row or position; the Host
+  owns retry/serialization for caller-owned transactions.
 
 ### 9.2 Update currency
 
@@ -610,6 +617,23 @@ try {
    [`schema/currency.sql`](schema/currency.sql), with documented policies and
    column comments; see [`schema/README.md`](schema/README.md).
 
+### Concurrency and transaction boundaries
+
+- The Host owns any outer transaction on the supplied PDO connection. Package
+  operations that use `PdoTransactionRunner` join it without beginning,
+  committing, rolling back, or replaying it.
+- Standalone `create()` replays owned transactions after MySQL deadlocks at
+  most 3 times through the persistence runner; standalone `reorder()` uses the
+  persistence scope lock; `update()` and `updateStatus()` serialize through
+  `withLockedCurrency()` with `SELECT ... FOR UPDATE`.
+- Caller-owned transactions are never retried by the Package. MySQL deadlock
+  (driver code 1213) or lock-wait timeout (driver code 1205) boundaries stay
+  with the Host for retry/serialization; concurrent first inserts or writes in
+  one outer transaction must be serialized by the Host.
+- Successful concurrent creations and reorders preserve the unique contiguous
+  `display_order` sequence; failed contention leaves no partial or duplicate
+  position.
+
 ---
 
 ## 14. Documentation and verification references
@@ -623,7 +647,8 @@ try {
 - Integration suite: `tests/Integration/` (`composer test:integration` against
   disposable MySQL; `composer test` runs both suites through the integration
   orchestration); MySQL `8.0.16` and `8.4` with a repeated run proving
-  repeatability.
+  repeatability, including real MySQL concurrency verification
+  (`ConcurrencyIntegrationTest`).
 - Consumer Verification Harness: `tests/Consumer/consumer-workflow.php` executed
   through `scripts/verify-consumer.sh` (`composer verify:consumer`, requiring
   Docker and `COMPOSER_PHAR`); creates a clean Composer consumer root outside

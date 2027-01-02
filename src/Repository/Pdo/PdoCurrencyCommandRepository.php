@@ -228,19 +228,18 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
             $stmt->execute();
 
             $contentId = (int) $this->pdo->lastInsertId();
+            $created = $this->queryReader->findContentById($contentId);
+            if ($created === null) {
+                throw CurrencyContentNotFoundException::withId($contentId);
+            }
+
+            return $created;
         } catch (\PDOException $e) {
             if ($this->isDuplicateKeyError($e)) {
                 throw CurrencyContentAlreadyExistsException::for($command->currencyId, $command->languageCode, $e);
             }
             throw CurrencyPersistenceException::fromPdoException($e);
         }
-
-        $created = $this->queryReader->findContentById($contentId);
-        if ($created === null) {
-            throw CurrencyContentNotFoundException::withId($contentId);
-        }
-
-        return $created;
     }
 
     // ================================================================== //
@@ -260,16 +259,16 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':name' => $command->name,
                 ':id'   => $command->contentId,
             ]);
+
+            $updated = $this->queryReader->findContentById($command->contentId);
+            if ($updated === null) {
+                throw CurrencyContentNotFoundException::withId($command->contentId);
+            }
+
+            return $updated;
         } catch (\PDOException $e) {
             throw CurrencyPersistenceException::fromPdoException($e);
         }
-
-        $updated = $this->queryReader->findContentById($command->contentId);
-        if ($updated === null) {
-            throw CurrencyContentNotFoundException::withId($command->contentId);
-        }
-
-        return $updated;
     }
 
     // ================================================================== //
@@ -316,7 +315,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     public function withLockedCurrency(int $id, Closure $write): CurrencyDTO
     {
         $hostState = new class {
-            public ?\Throwable $throwable = null;
+            public ?\PDOException $throwable = null;
         };
 
         try {
@@ -326,7 +325,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
 
                     try {
                         return $write($existing);
-                    } catch (\Throwable $e) {
+                    } catch (\PDOException $e) {
                         $hostState->throwable = $e;
 
                         throw $e;

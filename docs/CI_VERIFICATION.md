@@ -73,6 +73,31 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 15. `bash scripts/verify-governance.sh` — `actionlint` plus governance context
     reconciliation.
 
+## Release Artifact Verification (exact target and candidate SHA)
+
+Release Artifact Verification is separate from ordinary integration and the
+runtime Consumer Verification Harness. It verifies the exact candidate `main`
+SHA for exact target `X` after Full Applicable CI:
+
+```bash
+COMPOSER_PHAR=/path/to/composer-2.11.3.phar bash scripts/verify-release-artifact.sh 1.0.0-rc.1 <candidate-sha>
+```
+
+The command checks the mechanical `A` components for `RP-MANIFEST`, `RP-FILES`,
+`RP-DIST`, and `RP-CL-STRUCT`, plus supporting target/install/SECURITY and
+false-publication guards. It inspects both `git archive` and `composer archive`
+for required files, prohibited governance/development/secret content, exact
+byte correspondence to the candidate SHA tree, and retained relative Markdown
+links. The `B` components (`RP-ID-TARGET`, `RP-INSTALL`, `RP-SEC-LIFECYCLE`
+semantic parts, `RP-NO-FALSE-PUB`, `RP-TIME-SCOPE`, and `RP-CL-SEMANTIC`)
+remain subject to Lead semantic acceptance recorded in the retained
+qualification work record.
+
+The CI-equivalent invocation is the `workflow_dispatch` workflow
+`.github/workflows/release-verification.yml`; provide the exact target version
+input, dispatch it at the candidate `main` commit, and it runs the same command
+against that exact SHA and records target, SHA, and outcome.
+
 ## GitHub Actions gates
 
 - `.github/workflows/governance.yml` → **`Governance Gate`** (stable name;
@@ -80,6 +105,9 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 - `.github/workflows/ci.yml` → **`CI Gate`** (stable name; checks
   `php-compatibility`, `lowest-dependencies`, `integration`,
   `consumer-verification`, and `audit`).
+- `.github/workflows/release-verification.yml` → **Release Artifact
+  Verification** (`workflow_dispatch` exact target input; runs the local RAV
+  command on the dispatched candidate SHA and records target, SHA, and result).
 - `main` protection requires only these two gates, with no human review
   requirement, `enforce_admins: true`, and `strict: true`.
 

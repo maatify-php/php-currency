@@ -1,0 +1,65 @@
+name: Release Artifact Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact SemVer release target to verify (for example 1.0.0-rc.1)
+        required: true
+        type: string
+
+env:
+  COMPOSER_VERSION: '2.11.3'
+  COMPOSER_PHAR_SHA256: '04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-verification-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Release Artifact Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          extensions: pdo, pdo_mysql, mbstring, dom, xml, tokenizer
+          coverage: none
+          tools: none
+
+      - name: Verify actual PHP interpreter (§7.1)
+        run: php scripts/check-interpreter.php "8.4" --require-stable
+
+      - name: Install pinned Composer 2.11.3 phar (§5.1)
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" -o "${RUNNER_TEMP}/composer.phar"
+          actual="$(sha256sum "${RUNNER_TEMP}/composer.phar" | awk '{print $1}')"
+          test "${actual}" = "${COMPOSER_PHAR_SHA256}"
+          echo "COMPOSER_PHAR=${RUNNER_TEMP}/composer.phar" >> "${GITHUB_ENV}"
+          php "${RUNNER_TEMP}/composer.phar" --version
+
+      - name: Verify release artifact for exact target and SHA
+        env:
+          RELEASE_TARGET: ${{ inputs.version }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "${RELEASE_SHA}"
+          bash scripts/verify-release-artifact.sh "${RELEASE_TARGET}" "${RELEASE_SHA}"
+          {
+            echo "### Release Artifact Verification"
+            echo "- Target: \`${RELEASE_TARGET}\`"
+            echo "- Candidate SHA: \`${RELEASE_SHA}\`"
+            echo "- Mechanical result: PASS (Lead semantic acceptance for B components remains required)"
+          } >> "${GITHUB_STEP_SUMMARY}"

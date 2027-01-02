@@ -626,9 +626,14 @@ try {
   most 3 times through the persistence runner; standalone `reorder()` uses the
   persistence scope lock; `update()` and `updateStatus()` serialize through
   `withLockedCurrency()` with `SELECT ... FOR UPDATE`.
-- Caller-owned transactions are never retried by the Package. MySQL deadlock
-  (driver code 1213) or lock-wait timeout (driver code 1205) boundaries stay
-  with the Host for retry/serialization; concurrent first inserts or writes in
+- Only standalone `create()` has bounded persistence deadlock replay;
+  `reorder()`, `update()`, `updateStatus()`, and caller-owned transactions are
+  never retried by the Package. MySQL deadlock (driver code 1213) or lock-wait
+  timeout (driver code 1205) boundaries stay with the Host for
+  retry/serialization; `create()` and `reorder()` surface them as
+  `CurrencyPersistenceException` preserving the driver failure, while a lock
+  acquisition failure in `update()`/`updateStatus()` may propagate the
+  underlying `PDOException` unchanged. Concurrent first inserts or writes in
   one outer transaction must be serialized by the Host.
 - Successful concurrent creations and reorders preserve the unique contiguous
   `display_order` sequence; failed contention leaves no partial or duplicate

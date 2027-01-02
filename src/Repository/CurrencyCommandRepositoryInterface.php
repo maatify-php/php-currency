@@ -35,17 +35,27 @@ interface CurrencyCommandRepositoryInterface
      *
      * Display order is assigned by the persistence Ordering API; a duplicate
      * normalized code raises `CurrencyCodeAlreadyExistsException`.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO;
 
     /**
      * Full update of the structural currency row.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function update(UpdateCurrencyCommand $command): CurrencyDTO;
 
     /**
      * Updates only the active flag of an existing currency and returns the
      * persisted DTO; a missing row raises `CurrencyNotFoundException`.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO;
 
@@ -58,6 +68,8 @@ interface CurrencyCommandRepositoryInterface
      * not exist in the configured ordering scope; persistence owns range
      * shifting, clamping, scope locking, transaction/savepoint ownership, and
      * identifier validation.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails or a move is not applied
      */
     public function reorder(int $id, int $newOrder): bool;
 
@@ -69,16 +81,25 @@ interface CurrencyCommandRepositoryInterface
      * Creates one content row for the exact `(currency_id, language_code)`
      * identity. A duplicate identity fails with
      * `CurrencyContentAlreadyExistsException`.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyContentAlreadyExistsException
+     * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException when the inserted row cannot be read back
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO;
 
     /**
      * Replaces the name of an existing content row. Returns the updated row.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO;
 
     /**
      * Deletes an existing content row by its content id.
+     *
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function deleteContent(DeleteCurrencyContentCommand $command): void;
 }

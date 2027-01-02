@@ -110,6 +110,7 @@ The Package is framework-agnostic. The Host wires the services and owns the PDO 
 - **Ordering:** `create()` allocates `display_order` with `getNextPositionForUpdate()` inside `PdoTransactionRunner`; `reorder()` delegates to `ScopedOrderingManager::moveWithinScope`. Clamping, shifting, scope locking, and transaction/savepoint ownership stay in `maatify/php-persistence`.
 - **Pagination:** management lists use `PdoPaginator`, `PageRequest`, and `PageResultDTO` from `maatify/php-persistence`; the Package owns criteria, SQL, row mapping, and visibility.
 - **Financial protection:** changing `code` or a configured `decimal_places` on a financially used currency is refused with `CurrencyPrecisionLockedException`; no bound `CurrencyFinancialUsageCheckerInterface` fails closed.
+- **Command validation:** `final readonly` command objects validate their own input contract in constructors (three-letter ASCII ISO 4217 code, non-blank required text, positive Host IDs, `decimalPlaces` 0..4 when supplied); schema length and uniqueness constraints remain the final persistence boundary.
 - **Schema:** only two package-owned tables exist (`maa_currency_currencies`, `maa_currency_currency_contents`); currencies are hidden with `is_active = 0`, and currencies are never soft-deleted.
 
 ## Architecture Guarantees

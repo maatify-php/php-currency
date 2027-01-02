@@ -86,12 +86,13 @@ Creation order follows foreign-key dependency.
 ## What the schema does not prove
 
 The DDL cannot establish invariants that need application logic or the Host's
-language policy: ISO 4217 code shape, uniqueness checks performed before insert
-(the unique key remains the final guard), semantic language availability and
-locale fallback (owned by the Host), usage-locked changes
-(`CurrencyFinancialUsageCheckerInterface`), and lock serialization around
-currency updates and orders. Those are application invariants documented in the
-Package Reference.
+language policy: semantic ISO 4217 code validity and non-blank fields (Commands
+enforce the three-letter code shape and required text), uniqueness checks
+performed before insert (the unique keys remain the final guard), semantic
+language availability and locale fallback (owned by the Host), usage-locked
+changes (`CurrencyFinancialUsageCheckerInterface`), and lock serialization
+around currency updates and orders. Those are application invariants documented
+in the Package Reference.
 
 ## Verification
 

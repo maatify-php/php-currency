@@ -57,8 +57,12 @@ $queries = new CurrencyQueryService(
 $commands = new CurrencyCommandService($commandRepository, $reader);
 
 $currencies = [];
+$usedCodes = [];
 for ($i = 0; $i < 3; $i++) {
-    $code = strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
+    do {
+        $code = chr(random_int(65, 90)) . chr(random_int(65, 90)) . chr(random_int(65, 90));
+    } while (in_array($code, $usedCodes, true));
+    $usedCodes[] = $code;
     $currency = $commands->create(new CreateCurrencyCommand($code, '$', 2, $i !== 2));
     $commands->createContent(new CreateCurrencyContentCommand($currency->id, null, 'Currency ' . $code));
     $commands->createContent(new CreateCurrencyContentCommand($currency->id, 'ar', 'عملة ' . $code));

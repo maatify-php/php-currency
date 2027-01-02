@@ -17,6 +17,7 @@ use Maatify\Currency\Repository\CurrencyWriteScopeInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
+use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
@@ -52,12 +53,10 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
 
     /**
      * @throws CurrencyCodeAlreadyExistsException
-     * @throws CurrencyInvalidArgumentException  when decimalPlaces is outside 0..4
      * @throws CurrencyPersistenceException      when persistence fails, including exhausted concurrent deadlock replay
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO
     {
-        $this->assertValidDecimalPlaces($command->decimalPlaces);
         $code = strtoupper($command->code);
         $this->assertCodeIsUnique($code, excludeId: null);
 
@@ -74,9 +73,9 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
      *
      * @throws CurrencyNotFoundException
      * @throws CurrencyCodeAlreadyExistsException
-     * @throws CurrencyInvalidArgumentException   when decimalPlaces is outside 0..4
      * @throws CurrencyPrecisionLockedException   when a used currency changes code or decimal_places
      * @throws CurrencyPersistenceException       when PDO storage fails
+     * @throws \PDOException when a Host-provided usage checker propagates one unchanged
      */
     public function update(UpdateCurrencyCommand $command): CurrencyDTO
     {
@@ -96,10 +95,6 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
 
     private function updateCurrency(UpdateCurrencyCommand $command, CurrencyDTO $existing): CurrencyDTO
     {
-        if ($command->decimalPlaces !== null) {
-            $this->assertValidDecimalPlaces($command->decimalPlaces);
-        }
-
         $code = strtoupper($command->code);
         $this->assertCodeIsUnique($code, excludeId: $command->id);
         $this->assertRestrictedChangesAllowed($existing, $code, $command->decimalPlaces);
@@ -157,6 +152,8 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
      * repository with `CurrencyContentAlreadyExistsException`.
      *
      * @throws CurrencyNotFoundException  when the currency does not exist
+     * @throws CurrencyContentAlreadyExistsException when the exact content identity already exists
+     * @throws CurrencyContentNotFoundException when the inserted row cannot be read back
      * @throws CurrencyPersistenceException when PDO storage fails
      */
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
@@ -199,13 +196,6 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
     // ================================================================== //
     //  Private guards
     // ================================================================== //
-
-    private function assertValidDecimalPlaces(int $decimalPlaces): void
-    {
-        if ($decimalPlaces < 0 || $decimalPlaces > 4) {
-            throw CurrencyInvalidArgumentException::invalidDecimalPlaces($decimalPlaces);
-        }
-    }
 
     /**
      * Changing the code, or moving decimal_places from one value to another,

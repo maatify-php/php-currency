@@ -20,35 +20,35 @@ final class ConcurrencyIntegrationTest extends CurrencyIntegrationTestCase
     #[Test]
     public function concurrent_standalone_creates_on_empty_scope_allocate_unique_contiguous_positions(): void
     {
-        $results = $this->runConcurrentWorkers('create', [['CA1'], ['CA2'], ['CA3'], ['CA4']]);
+        $results = $this->runConcurrentWorkers('create', [['CAA'], ['CAB'], ['CAC'], ['CAD']]);
 
         $this->assertWorkersSucceeded($results);
         $currencies = $this->orderedCurrencies();
         self::assertCount(4, $currencies);
         self::assertSame([1, 2, 3, 4], $this->displayOrders($currencies));
-        self::assertSame(['CA1', 'CA2', 'CA3', 'CA4'], $this->sortedCodes($currencies));
+        self::assertSame(['CAA', 'CAB', 'CAC', 'CAD'], $this->sortedCodes($currencies));
     }
 
     #[Test]
     public function concurrent_standalone_creates_on_existing_scope_allocate_unique_contiguous_positions(): void
     {
-        $seed = $this->commands->create(new CreateCurrencyCommand('SD1', '$', 2));
+        $seed = $this->commands->create(new CreateCurrencyCommand('SDA', '$', 2));
         self::assertSame(1, $seed->displayOrder);
 
-        $results = $this->runConcurrentWorkers('create', [['CB1'], ['CB2'], ['CB3'], ['CB4']]);
+        $results = $this->runConcurrentWorkers('create', [['CBA'], ['CBB'], ['CBC'], ['CBD']]);
 
         $this->assertWorkersSucceeded($results);
         $currencies = $this->orderedCurrencies();
         self::assertCount(5, $currencies);
         self::assertSame([1, 2, 3, 4, 5], $this->displayOrders($currencies));
-        self::assertSame(['CB1', 'CB2', 'CB3', 'CB4', 'SD1'], $this->sortedCodes($currencies));
+        self::assertSame(['CBA', 'CBB', 'CBC', 'CBD', 'SDA'], $this->sortedCodes($currencies));
     }
 
     #[Test]
     public function concurrent_reorders_preserve_a_unique_contiguous_sequence(): void
     {
         $currencies = [];
-        foreach (['RA1', 'RA2', 'RA3', 'RA4'] as $code) {
+        foreach (['RAA', 'RAB', 'RAC', 'RAD'] as $code) {
             $currencies[] = $this->commands->create(new CreateCurrencyCommand($code, '$', 2));
         }
         $targets = [
@@ -64,7 +64,7 @@ final class ConcurrencyIntegrationTest extends CurrencyIntegrationTestCase
         $after = $this->orderedCurrencies();
         self::assertCount(4, $after);
         self::assertSame([1, 2, 3, 4], $this->displayOrders($after));
-        self::assertSame(['RA1', 'RA2', 'RA3', 'RA4'], $this->sortedCodes($after));
+        self::assertSame(['RAA', 'RAB', 'RAC', 'RAD'], $this->sortedCodes($after));
     }
 
     #[Test]

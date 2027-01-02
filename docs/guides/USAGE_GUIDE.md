@@ -73,7 +73,7 @@ The Package is framework-agnostic and provides no container bindings; the Host w
 - **Input:** currency `code`, `symbol`, `decimalPlaces` (0..4), optional `isActive`; then `currencyId`, nullable `languageCode`, and `name` for content.
 - **Public call:** `CurrencyCommandServiceInterface::create(new CreateCurrencyCommand(...))`, then `createContent(new CreateCurrencyContentCommand(...))`.
 - **Result:** a `CurrencyDTO` with assigned `displayOrder` (via `maatify/php-persistence` Ordering), then a `CurrencyContentDTO`. `language_code = NULL` is the unlocalized content identity; a non-NULL language code is exact-language content.
-- **Boundary:** `code` is normalized uppercase and unique; creating content requires an existing currency; duplicate exact `(currency_id, language_code)` identity raises `CurrencyContentAlreadyExistsException`. The Host owns semantic language validation. Names are not part of the structural currency create/update commands.
+- **Boundary:** `CreateCurrencyCommand` and `CreateCurrencyContentCommand` are `final readonly` self-validating value objects: the constructor validates a three-letter ASCII ISO 4217 `code`, non-blank `symbol`/`name`, non-blank `languageCode` when non-null, positive `currencyId`, and `decimalPlaces` 0..4; schema length and uniqueness constraints remain enforced at the database boundary. `code` is normalized uppercase and unique; creating content requires an existing currency; duplicate exact `(currency_id, language_code)` identity raises `CurrencyContentAlreadyExistsException`. The Host owns semantic language validation. Names are not part of the structural currency create/update commands.
 
 ```php
 $currency = $commands->create(new CreateCurrencyCommand('usd', '$', 2));
@@ -99,7 +99,7 @@ $missing = $queries->getById($currency->id, 'fr'); // name: null
 - **Input:** `UpdateCurrencyCommand($id, $code, $symbol, $isActive, ?$decimalPlaces)`; status via `UpdateCurrencyStatusCommand($id, $isActive)`.
 - **Public call:** `CurrencyCommandServiceInterface::update()` / `updateStatus()`.
 - **Result:** updated structural `CurrencyDTO`.
-- **Boundary:** `display_order` is never changed by update; `reorder()` owns movement. A `null` `decimal_places` leaves the stored value untouched. Changing `code` or a configured `decimal_places` to a different configured value on a financially used currency is refused with `CurrencyPrecisionLockedException`; no bound `CurrencyFinancialUsageCheckerInterface` fails closed. First-time `NULL -> value` setup is allowed.
+- **Boundary:** `UpdateCurrencyCommand` validates positive `id`, a three-letter ASCII ISO 4217 `code`, non-blank `symbol`, and `decimalPlaces` 0..4 or `null` in its constructor; `UpdateCurrencyStatusCommand` validates positive `id`. `display_order` is never changed by update; `reorder()` owns movement. A `null` `decimal_places` leaves the stored value untouched. Changing `code` or a configured `decimal_places` to a different configured value on a financially used currency is refused with `CurrencyPrecisionLockedException`; no bound `CurrencyFinancialUsageCheckerInterface` fails closed. First-time `NULL -> value` setup is allowed.
 
 ```php
 // Refuses code or configured value-to-value changes on used currencies.
@@ -111,7 +111,7 @@ $updated = $commands->update(new UpdateCurrencyCommand($currency->id, 'USD', '$'
 - **Input:** content id and new name for update; content id for delete; exact `(currencyId, languageCode)` for duplicate checks.
 - **Public call:** `CurrencyCommandServiceInterface::updateContent(new UpdateCurrencyContentCommand($contentId, $name))` / `deleteContent(new DeleteCurrencyContentCommand($contentId))`.
 - **Result:** updated `CurrencyContentDTO` or `void` after hard delete.
-- **Boundary:** currency and language identity are immutable after creation. Missing content raises `CurrencyContentNotFoundException`. Deleting content never promotes or creates a fallback row.
+- **Boundary:** `UpdateCurrencyContentCommand` and `DeleteCurrencyContentCommand` validate positive `contentId` and non-blank `name` (for updates) in their constructors. Currency and language identity are immutable after creation. Missing content raises `CurrencyContentNotFoundException`. Deleting content never promotes or creates a fallback row.
 
 ```php
 $renamed = $commands->updateContent(new UpdateCurrencyContentCommand($arabic->id, 'دولار'));
@@ -165,7 +165,7 @@ $commands->reorder($currency->id, 1);
 - All package-defined failures implement `Maatify\Currency\Exception\CurrencyExceptionInterface` and extend `maatify/exceptions` families. Catch specific exceptions or the marker; see the Package Reference for the complete table.
 - Duplicate identities: `CurrencyCodeAlreadyExistsException` (currency code) and `CurrencyContentAlreadyExistsException` (exact content identity).
 - Missing identities: `CurrencyNotFoundException` and `CurrencyContentNotFoundException`.
-- Validation and protection: `CurrencyInvalidArgumentException` (decimal places outside 0..4, `newOrder < 1`, unexpected DTO row type) and `CurrencyPrecisionLockedException`.
+- Validation and protection: `CurrencyInvalidArgumentException` (blank required command field, non-positive Host ID, invalid three-letter code, decimal places outside 0..4, `newOrder < 1`, unexpected DTO row type) and `CurrencyPrecisionLockedException`.
 - Storage/ordering: `CurrencyPersistenceException` wraps PDO prepare/execution/fetch failures with the original `PDOException` preserved as `previous`, and covers an ordering move reported as undone for an existing target. MySQL duplicate-key failures (`errorInfo` SQLSTATE `23000`, driver code `1062`) map to the named conflict exceptions with the original driver exception preserved as `previous`; other PDO failures are not classified as conflicts.
 - External throwables: exceptions from delegated `maatify/php-persistence` operations (`OrderingExecutionException`, `TransactionExecutionException`, `PaginationExecutionException`, and related package exceptions) and exceptions raised by your `CurrencyFinancialUsageCheckerInterface` callback propagate unchanged; they are not package-defined exceptions and do not implement `CurrencyExceptionInterface`. Arbitrary `Throwable` instances are not blindly wrapped.
 - The Host owns its transaction on the provided PDO. Operations that use `PdoTransactionRunner` (cursor creation, locked update/status, ordering) join a caller-owned transaction and do not commit it; standalone calls commit their own transaction. For a live **MySQL** connection, use the schema shipped for this repository on a fresh database; do not reuse data from earlier schema drafts.

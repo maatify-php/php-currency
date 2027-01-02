@@ -10,11 +10,17 @@ use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
+use Maatify\Currency\Contract\CurrencyFinancialUsageCheckerInterface;
+use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
+use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
+use Maatify\Currency\Service\CurrencyCommandService;
+use PDOException;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 
 /**
  * Exercises structural/content CRUD, typed failures, financial protection, status visibility, and Host transaction rollback on real MySQL.
@@ -119,7 +125,14 @@ final class CurrencyCrudIntegrationTest extends CurrencyIntegrationTestCase
     {
         $this->pdo->beginTransaction();
         $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $content = $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, null, 'US Dollar'));
+        $updated = $this->commands->update(new UpdateCurrencyCommand($currency->id, 'USD', 'US$', true, 2));
+        $deactivated = $this->commands->updateStatus(new UpdateCurrencyStatusCommand($currency->id, false));
+
+        self::assertSame('US$', $updated->symbol);
+        self::assertFalse($deactivated->isActive);
         self::assertSame('USD', $this->queries->getById($currency->id, null)->code);
+        self::assertSame('US Dollar', $this->queries->findContent($currency->id, null)?->name);
 
         $this->pdo->rollBack();
 
@@ -129,5 +142,180 @@ final class CurrencyCrudIntegrationTest extends CurrencyIntegrationTestCase
         } catch (CurrencyNotFoundException $e) {
             self::assertNotSame('', $e->getMessage());
         }
+        self::assertNull($this->queries->findContent($currency->id, null));
+    }
+
+    #[Test]
+    public function missing_currency_writes_raise_typed_not_found(): void
+    {
+        $assertNotFound = function (callable $operation, string $message): void {
+            try {
+                $operation();
+                self::fail($message);
+            } catch (CurrencyNotFoundException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        };
+
+        $assertNotFound(
+            fn() => $this->commands->update(new UpdateCurrencyCommand(999999, 'USD', '$', true, 2)),
+            'Updating a missing currency must fail.',
+        );
+        $assertNotFound(
+            fn() => $this->commands->updateStatus(new UpdateCurrencyStatusCommand(999999, false)),
+            'Updating status of a missing currency must fail.',
+        );
+        $assertNotFound(
+            fn() => $this->commands->createContent(new CreateCurrencyContentCommand(999999, null, 'Missing')),
+            'Creating content for a missing currency must fail.',
+        );
+    }
+
+    #[Test]
+    public function get_by_code_normalizes_input_and_throws_typed_not_found(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+
+        self::assertSame($currency->id, $this->queries->getByCode(' usd ')->id);
+
+        try {
+            $this->queries->getByCode('ZZZ');
+            self::fail('Unknown currency code must fail.');
+        } catch (CurrencyNotFoundException $e) {
+            self::assertStringContainsString('ZZZ', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function duplicate_code_on_update_is_refused_without_changing_the_row(): void
+    {
+        $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $eur = $this->commands->create(new CreateCurrencyCommand('EUR', '€', 2));
+
+        try {
+            $this->commands->update(new UpdateCurrencyCommand($eur->id, 'usd', '€', true, 2));
+            self::fail('Updating to a code owned by another currency must fail.');
+        } catch (CurrencyCodeAlreadyExistsException $e) {
+            self::assertStringContainsString('USD', $e->getMessage());
+        }
+
+        self::assertSame('EUR', $this->queries->getById($eur->id, null)->code);
+    }
+
+    #[Test]
+    public function repository_content_write_failures_are_typed_and_possibly_wrapped(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+
+        try {
+            $this->commandRepository->createContent(new CreateCurrencyContentCommand(999999, null, 'Missing'));
+            self::fail('Direct content creation for a missing currency must surface the FK failure.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertInstanceOf(PDOException::class, $e->getPrevious());
+        }
+
+        $content = $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, null, 'US Dollar'));
+
+        try {
+            $this->commandRepository->updateContent(new UpdateCurrencyContentCommand(999999, 'Missing'));
+            self::fail('Direct update of missing content must raise a typed not-found.');
+        } catch (CurrencyContentNotFoundException $e) {
+            self::assertStringContainsString('999999', $e->getMessage());
+        }
+
+        try {
+            $this->commandRepository->updateContent(new UpdateCurrencyContentCommand($content->id, str_repeat('X', 51)));
+            self::fail('Overlong content name must surface as a persistence failure.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertInstanceOf(PDOException::class, $e->getPrevious());
+        }
+
+        self::assertSame('US Dollar', $this->queries->findContent($currency->id, null)?->name);
+    }
+
+    #[Test]
+    public function failed_locked_update_rolls_back_and_leaves_the_row_unchanged(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $throwingChecker = new class implements CurrencyFinancialUsageCheckerInterface {
+            public function isUsedFinancially(int $currencyId, string $currencyCode): bool
+            {
+                throw new RuntimeException('usage unavailable');
+            }
+        };
+        $commands = new CurrencyCommandService($this->commandRepository, $this->reader, $throwingChecker);
+
+        try {
+            $commands->update(new UpdateCurrencyCommand($currency->id, 'USX', 'US$', true, 2));
+            self::fail('A throwing usage checker must abort the locked update.');
+        } catch (RuntimeException $e) {
+            self::assertSame('usage unavailable', $e->getMessage());
+        }
+
+        self::assertFalse($this->pdo->inTransaction());
+        $current = $this->queries->getById($currency->id, null);
+        self::assertSame('USD', $current->code);
+        self::assertSame('$', $current->symbol);
+    }
+
+    #[Test]
+    public function timestamps_start_null_and_update_after_the_first_write(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        self::assertNull($currency->updatedAt);
+
+        $updated = $this->commands->update(new UpdateCurrencyCommand($currency->id, 'USD', 'US$', true, 2));
+        self::assertNotNull($updated->updatedAt);
+
+        $content = $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, null, 'US Dollar'));
+        self::assertNull($content->updatedAt);
+
+        $renamed = $this->commands->updateContent(new UpdateCurrencyContentCommand($content->id, 'US Dollar Updated'));
+        self::assertNotNull($renamed->updatedAt);
+    }
+
+    #[Test]
+    public function consumer_and_dropdown_reads_follow_exact_language_and_active_visibility(): void
+    {
+        $usd = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $eur = $this->commands->create(new CreateCurrencyCommand('EUR', '€', 2));
+        $jpy = $this->commands->create(new CreateCurrencyCommand('JPY', '¥', 0, false));
+        $this->commands->createContent(new CreateCurrencyContentCommand($usd->id, null, 'US Dollar'));
+        $this->commands->createContent(new CreateCurrencyContentCommand($usd->id, 'ar', 'دولار أمريكي'));
+        $this->commands->createContent(new CreateCurrencyContentCommand($eur->id, null, 'Euro'));
+        $this->commands->createContent(new CreateCurrencyContentCommand($eur->id, 'ar', 'يورو'));
+        $this->commands->createContent(new CreateCurrencyContentCommand($jpy->id, null, 'Yen'));
+        $this->commands->createContent(new CreateCurrencyContentCommand($jpy->id, 'ar', 'ين'));
+
+        $active = $this->queries->activeList('ar');
+        self::assertSame(['USD', 'EUR'], array_map(static fn($currency): string => $currency->code, $active));
+        self::assertSame(['دولار أمريكي', 'يورو'], array_map(static fn($currency): ?string => $currency->name, $active));
+
+        $byId = $this->queries->dropdownFindById($usd->id, 'ar');
+        self::assertNotNull($byId);
+        self::assertSame('USD', $byId->code);
+        self::assertSame('دولار أمريكي', $byId->name);
+        self::assertSame('ar', $byId->languageCode);
+        self::assertTrue($byId->hasContent());
+
+        $byCode = $this->queries->dropdownFindByCode(' usd ', 'ar');
+        self::assertNotNull($byCode);
+        self::assertSame('USD', $byCode->code);
+        self::assertSame('دولار أمريكي', $byCode->name);
+
+        $missingLanguage = $this->queries->dropdownFindByCode('USD', 'fr');
+        self::assertNotNull($missingLanguage);
+        self::assertNull($missingLanguage->name);
+        self::assertFalse($missingLanguage->hasContent());
+
+        self::assertNull($this->queries->dropdownFindById(999999, 'ar'));
+        self::assertNull($this->queries->dropdownFindByCode('ZZZ', 'ar'));
+
+        $all = $this->queries->dropdownListAll('ar');
+        self::assertSame(['USD', 'EUR', 'JPY'], array_map(static fn($item): string => $item->code, $all->items));
+        self::assertSame(['دولار أمريكي', 'يورو', 'ين'], array_map(static fn($item): ?string => $item->name, $all->items));
+
+        $activeDropdown = $this->queries->dropdownListActive('ar');
+        self::assertSame(['USD', 'EUR'], array_map(static fn($item): string => $item->code, $activeDropdown->items));
     }
 }

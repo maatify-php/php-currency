@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Maatify\Currency\Tests\Unit\DTO;
 
 use Maatify\Currency\DTO\CurrencyDTO;
+use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +41,70 @@ final class CurrencyDTOTest extends TestCase
         self::assertNull(CurrencyDTO::fromRow(self::row() + ['decimal_places' => null])->decimalPlaces);
         self::assertNull(CurrencyDTO::fromRow(self::row())->decimalPlaces);
         self::assertArrayHasKey('decimal_places', CurrencyDTO::fromRow(self::row())->jsonSerialize());
+    }
 
+    #[Test]
+    public function fromRow_serializesTheFullShapeAndReportsContentPresence(): void
+    {
+        $dto = CurrencyDTO::fromRow(self::row() + [
+            'decimal_places' => '2',
+            'updated_at' => '2026-01-02 00:00:00',
+            'content_language_code' => 'ar',
+        ]);
+
+        self::assertTrue($dto->hasContent());
+        self::assertSame(
+            [
+                'id' => 1,
+                'code' => 'KWD',
+                'symbol' => 'KD',
+                'decimal_places' => 2,
+                'is_active' => true,
+                'display_order' => 5,
+                'created_at' => '2026-01-01 00:00:00',
+                'updated_at' => '2026-01-02 00:00:00',
+                'name' => 'Kuwaiti Dinar',
+                'language_code' => 'ar',
+            ],
+            $dto->jsonSerialize(),
+        );
+
+        $withoutContent = CurrencyDTO::fromRow(array_merge(self::row(), [
+            'name' => null,
+            'content_language_code' => null,
+        ]));
+        self::assertFalse($withoutContent->hasContent());
+        self::assertNull($withoutContent->name);
+        self::assertNull($withoutContent->languageCode);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function invalidRows(): iterable
+    {
+        yield 'non-numeric id' => [['id' => 'abc']];
+        yield 'non-string code' => [['code' => 123]];
+        yield 'null symbol' => [['symbol' => null]];
+        yield 'array is_active' => [['is_active' => ['bad']]];
+        yield 'non-numeric display_order' => [['display_order' => 'x']];
+        yield 'non-string created_at' => [['created_at' => 123]];
+        yield 'non-string updated_at' => [['updated_at' => 123]];
+        yield 'non-string name' => [['name' => 123]];
+        yield 'non-string content_language_code' => [['content_language_code' => 123]];
+        yield 'non-numeric decimal_places' => [['decimal_places' => 'abc']];
+    }
+
+    /**
+     * @param array<string, mixed> $override
+     */
+    #[Test]
+    #[DataProvider('invalidRows')]
+    public function fromRow_rejectsUnexpectedFieldTypes(array $override): void
+    {
+        try {
+            CurrencyDTO::fromRow(array_merge(self::row(), $override));
+            self::fail('Malformed row values must raise CurrencyInvalidArgumentException.');
+        } catch (CurrencyInvalidArgumentException $e) {
+            self::assertStringContainsString('unexpected type', $e->getMessage());
+        }
     }
 }

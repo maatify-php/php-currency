@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
+use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyQueryReader;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -98,6 +100,97 @@ final class PdoCurrencyQueryReaderTest extends TestCase
         self::assertNotNull($withoutContent);
         self::assertNull($withoutContent->name);
         self::assertFalse($withoutContent->hasContent());
+        self::assertNull((new PdoCurrencyQueryReader($this->pdoReturningRow(false)))->findById(7, 'en'));
+    }
+
+    #[Test]
+    public function findByCode_normalizes_code_and_binds_exact_language(): void
+    {
+        $captured = [];
+        $capturedSql = '';
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('bindValue')->willReturnCallback(
+            static function (string $param, mixed $value, int $type) use (&$captured): bool {
+                $captured[$param] = [$value, $type];
+
+                return true;
+            },
+        );
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('fetch')->willReturn([
+            'id' => 7,
+            'code' => 'USD',
+            'symbol' => '$',
+            'is_active' => 1,
+            'display_order' => 1,
+            'created_at' => '2026-01-01 00:00:00',
+            'updated_at' => null,
+            'decimal_places' => 2,
+            'name' => 'US Dollar',
+            'content_language_code' => 'en',
+        ]);
+
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturnCallback(
+            static function (string $query) use (&$capturedSql, $stmt): PDOStatement {
+                $capturedSql = $query;
+
+                return $stmt;
+            },
+        );
+
+        $dto = (new PdoCurrencyQueryReader($pdo))->findByCode(" usd \n", 'en');
+
+        self::assertNotNull($dto);
+        self::assertSame('USD', $dto->code);
+        self::assertSame('US Dollar', $dto->name);
+        self::assertSame('en', $dto->languageCode);
+        self::assertStringContainsString('WHERE c.`code` = :code', $capturedSql);
+        self::assertSame(['USD', PDO::PARAM_STR], $captured[':code']);
+        self::assertSame(['en', PDO::PARAM_STR], $captured[':content_language_select']);
+        self::assertSame(['en', PDO::PARAM_STR], $captured[':content_language_join']);
+    }
+
+    #[Test]
+    public function findByCode_returns_null_when_no_row_matches(): void
+    {
+        self::assertNull((new PdoCurrencyQueryReader($this->pdoReturningRow(false)))->findByCode('ZZZ', 'en'));
+    }
+
+    /** @return iterable<string, array{mixed, int}> */
+    public static function maxDisplayOrderValues(): iterable
+    {
+        yield 'numeric string' => ['5', 5];
+        yield 'integer zero' => [0, 0];
+        yield 'non-numeric string' => ['not-a-number', 0];
+        yield 'boolean false' => [false, 0];
+        yield 'null' => [null, 0];
+    }
+
+    #[Test]
+    #[DataProvider('maxDisplayOrderValues')]
+    public function maxDisplayOrder_maps_the_scalar_and_falls_back_to_zero(mixed $value, int $expected): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('fetchColumn')->willReturn($value);
+
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+
+        self::assertSame($expected, (new PdoCurrencyQueryReader($pdo))->maxDisplayOrder());
+    }
+
+    #[Test]
+    public function prepareFailureIsWrappedAsPersistenceException(): void
+    {
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn(false);
+
+        $this->expectException(CurrencyPersistenceException::class);
+        $this->expectExceptionMessage('PDO::prepare() failed');
+
+        (new PdoCurrencyQueryReader($pdo))->findContent(1, null);
     }
 
     /**

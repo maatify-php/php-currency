@@ -16,6 +16,7 @@ use Maatify\Exceptions\Exception\Validation\InvalidArgumentMaatifyException;
  */
 final class CurrencyPrecisionLockedException extends InvalidArgumentMaatifyException implements CurrencyExceptionInterface
 {
+    /** Creates the validation failure for a code change on a financially used currency. */
     public static function codeChange(string $code): self
     {
         return new self(
@@ -23,6 +24,7 @@ final class CurrencyPrecisionLockedException extends InvalidArgumentMaatifyExcep
         );
     }
 
+    /** Creates the validation failure for a configured precision change on a used currency. */
     public static function decimalPlacesChange(string $code, int $from, int $to): self
     {
         return new self(

@@ -13,5 +13,13 @@ namespace Maatify\Currency\Contract;
  */
 interface CurrencyFinancialUsageCheckerInterface
 {
+    /**
+     * Reports whether the Host's financial records reference the given
+     * currency identity or code.
+     *
+     * @param int $currencyId currency row identifier
+     * @param string $currencyCode current ISO 4217 currency code
+     * @return bool true when the currency is used financially; false only when proven unused
+     */
     public function isUsedFinancially(int $currencyId, string $currencyCode): bool;
 }

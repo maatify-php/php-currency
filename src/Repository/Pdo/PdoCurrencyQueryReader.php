@@ -20,18 +20,21 @@ use Maatify\PhpPersistence\Pagination\ValueObject\SortWhitelist;
 use PDO;
 use PDOStatement;
 
+/**
+ * PDO read adapter for the package-owned currency and content tables.
+ *
+ * Content matching is exact on the requested nullable language code; the
+ * Package performs no implicit language fallback and never reads a Host
+ * language table. Paginated management reads delegate reusable mechanics to
+ * `maatify/php-persistence`'s `PdoPaginator`.
+ */
 final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 {
     private const CURRENCY_TABLE = 'maa_currency_currencies';
     private const CONTENT_TABLE = 'maa_currency_currency_contents';
 
     /**
-     * Currency reads on the package tables (`maa_currency_currencies`,
-     * `maa_currency_currency_contents`). Content matching is exact on the
-     * requested nullable language code; the Package performs no implicit
-     * language fallback and never reads a Host language table. Paginated
-     * management reads delegate reusable mechanics to
-     * `maatify/php-persistence`'s `PdoPaginator`.
+     * @param PDO $pdo qualified connection in exception mode on the package schema
      */
     public function __construct(
         private readonly PDO $pdo,
@@ -297,6 +300,11 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         return [$where === [] ? '' : 'WHERE ' . implode(' AND ', $where), $params];
     }
 
+    /**
+     * Pagination shape for management currency pages: default display_order
+     * ascending with an id ascending tie-breaker, allowed sort keys, and
+     * 1..200 page-size bounds with default 20.
+     */
     private function currencyPaginationConfig(): PaginationConfig
     {
         return new PaginationConfig(
@@ -318,6 +326,11 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         );
     }
 
+    /**
+     * Pagination shape for management content pages: default id ascending with
+     * an id tie-breaker, allowed id/language_code/name sort keys, and 1..200
+     * page-size bounds with default 20.
+     */
     private function contentPaginationConfig(): PaginationConfig
     {
         return new PaginationConfig(

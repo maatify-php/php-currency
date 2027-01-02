@@ -44,6 +44,7 @@ $setting = static function (string $name): string {
 };
 
 $usageChecker = new class implements CurrencyFinancialUsageCheckerInterface {
+    /** Example Host checker: treats every currency as financially used. */
     public function isUsedFinancially(int $currencyId, string $currencyCode): bool
     {
         return true;

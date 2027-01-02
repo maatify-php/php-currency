@@ -21,6 +21,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CurrencyQueryService::class)]
+/**
+ * Unit coverage for query service delegation to reader, dropdown, decimal-places, and pagination contracts.
+ */
 final class CurrencyQueryServiceTest extends TestCase
 {
     #[Test]

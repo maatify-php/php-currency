@@ -15,11 +15,13 @@ use Maatify\Exceptions\Exception\NotFound\ResourceNotFoundMaatifyException;
  */
 final class CurrencyNotFoundException extends ResourceNotFoundMaatifyException implements CurrencyExceptionInterface
 {
+    /** Creates the not-found failure for a missing currency id. */
     public static function withId(int $id): self
     {
         return new self(sprintf('Currency with id %d not found.', $id));
     }
 
+    /** Creates the not-found failure for a missing currency code. */
     public static function withCode(string $code): self
     {
         return new self(sprintf('Currency with code "%s" not found.', $code));

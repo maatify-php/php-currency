@@ -11,11 +11,21 @@ use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use PDO;
 use PDOStatement;
 
+/**
+ * PDO read adapter for currency dropdown queries.
+ *
+ * Each query joins the exact nullable content identity with a null-safe
+ * language-code match and performs no implicit fallback. Results are ordered
+ * by display_order ascending, then id ascending; list queries are unbounded.
+ */
 final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
 {
     private const CURRENCY_TABLE = 'maa_currency_currencies';
     private const CONTENT_TABLE = 'maa_currency_currency_contents';
 
+    /**
+     * @param PDO $pdo qualified connection in exception mode on the package schema
+     */
     public function __construct(
         private readonly PDO $pdo,
     ) {}

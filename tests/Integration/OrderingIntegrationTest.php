@@ -9,6 +9,9 @@ use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use PHPUnit\Framework\Attributes\Test;
 
+/**
+ * Verifies persistence-backed display-order allocation, moves, clamping, missing targets, and committed visibility on real MySQL.
+ */
 final class OrderingIntegrationTest extends CurrencyIntegrationTestCase
 {
     #[Test]

@@ -9,18 +9,22 @@ use IteratorAggregate;
 use JsonSerializable;
 
 /**
+ * Immutable list of currency dropdown items that preserves query order and
+ * supports iteration and direct JSON serialization.
+ *
  * @phpstan-type CurrencyDropdownItemList list<CurrencyDropdownItemDTO>
  * @implements IteratorAggregate<int, CurrencyDropdownItemDTO>
  */
 final readonly class CurrencyDropdownCollectionDTO implements IteratorAggregate, JsonSerializable
 {
     /**
-     * @param list<CurrencyDropdownItemDTO> $items
+     * @param list<CurrencyDropdownItemDTO> $items items in query order; an empty list is a valid empty result
      */
     public function __construct(
         public array $items,
     ) {}
 
+    /** Returns true when no dropdown items are present. */
     public function isEmpty(): bool
     {
         return $this->items === [];

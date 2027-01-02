@@ -23,13 +23,22 @@ use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
 
 /**
- * Write-side service — enforces all business rules before delegating
- * to the command repository.
+ * Write-side service — enforces domain validation and financial-usage rules
+ * before delegating persistence to the command repository.
  *
- * Controllers depend solely on this class and CurrencyQueryService.
+ * Consumers depend on `CurrencyCommandServiceInterface`; structural currency
+ * rows and exact-language content rows are separate contracts. Restricted
+ * changes on a financially used currency are refused, and a missing
+ * `CurrencyFinancialUsageCheckerInterface` fails closed.
  */
 final class CurrencyCommandService implements CurrencyCommandServiceInterface
 {
+    /**
+     * @param CurrencyCommandRepositoryInterface $commandRepo persistence port for structural and content writes
+     * @param CurrencyQueryReaderInterface $queryReader read port used for uniqueness and content existence checks
+     * @param CurrencyFinancialUsageCheckerInterface|null $usageChecker optional Host financial-usage boundary;
+     *        when null, restricted currency changes fail closed
+     */
     public function __construct(
         private readonly CurrencyCommandRepositoryInterface $commandRepo,
         private readonly CurrencyQueryReaderInterface       $queryReader,

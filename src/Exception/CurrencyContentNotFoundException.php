@@ -15,6 +15,7 @@ use Maatify\Exceptions\Exception\NotFound\ResourceNotFoundMaatifyException;
  */
 final class CurrencyContentNotFoundException extends ResourceNotFoundMaatifyException implements CurrencyExceptionInterface
 {
+    /** Creates the not-found failure for a missing content row id. */
     public static function withId(int $contentId): self
     {
         return new self(sprintf('No currency content found for id %d.', $contentId));

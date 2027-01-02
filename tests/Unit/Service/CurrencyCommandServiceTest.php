@@ -30,6 +30,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CurrencyCommandService::class)]
+/**
+ * Unit coverage for command service validation, financial protection, content orchestration, and reorder delegation.
+ */
 final class CurrencyCommandServiceTest extends TestCase
 {
     // ------------------------------------------------------------------ //

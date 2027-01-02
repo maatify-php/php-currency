@@ -16,6 +16,7 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
  */
 final class CurrencyCodeAlreadyExistsException extends GenericConflictMaatifyException implements CurrencyExceptionInterface
 {
+    /** Creates the conflict for an already-used normalized currency code. */
     public static function withCode(string $code): self
     {
         return new self(sprintf('A currency with code "%s" already exists.', $code));

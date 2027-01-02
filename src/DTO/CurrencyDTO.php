@@ -19,6 +19,11 @@ use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
  */
 final readonly class CurrencyDTO implements JsonSerializable
 {
+    /**
+     * @param string|null $name exact-language content name for `$languageCode`; null when absent
+     * @param string|null $languageCode exact content language requested; null requests unlocalized content
+     * @param int|null $decimalPlaces configured ISO 4217 minor units 0..4, or null when unset
+     */
     public function __construct(
         public int     $id,
         public string  $code,

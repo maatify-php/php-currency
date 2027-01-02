@@ -16,6 +16,12 @@ use JsonSerializable;
  */
 final readonly class CurrencyDropdownItemDTO implements JsonSerializable
 {
+    /**
+     * @param string|null $name exact-language content name; null when absent for the requested identity
+     * @param int $isActive stored activation flag (1 active, 0 hidden)
+     * @param int|null $decimalPlaces configured ISO 4217 minor units 0..4, or null when unset
+     * @param string|null $languageCode exact content language requested; null requests unlocalized content
+     */
     public function __construct(
         public int $id,
         public ?string $name,
@@ -26,6 +32,7 @@ final readonly class CurrencyDropdownItemDTO implements JsonSerializable
         public ?string $languageCode = null,
     ) {}
 
+    /** Returns true when the exact content row supplied a name. */
     public function hasContent(): bool
     {
         return $this->name !== null;

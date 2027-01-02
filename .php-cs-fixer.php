@@ -1,5 +1,10 @@
 <?php
 
+/**
+ * Formatting baseline for maatify/currency: php-cs-fixer's non-risky
+ * @PER-CS3x0 preset over src/, scripts/, tests/, and examples/.
+ */
+
 declare(strict_types=1);
 
 use PhpCsFixer\Config;

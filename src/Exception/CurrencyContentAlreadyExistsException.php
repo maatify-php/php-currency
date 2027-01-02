@@ -16,6 +16,7 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
  */
 final class CurrencyContentAlreadyExistsException extends GenericConflictMaatifyException implements CurrencyExceptionInterface
 {
+    /** Creates the conflict for an existing exact content identity; null is unlocalized. */
     public static function for(int $currencyId, ?string $languageCode): self
     {
         return new self(sprintf(

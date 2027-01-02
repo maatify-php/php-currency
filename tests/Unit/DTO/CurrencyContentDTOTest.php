@@ -10,6 +10,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CurrencyContentDTO::class)]
+/**
+ * Unit coverage for the stored currency content read-model hydration and JSON shape.
+ */
 final class CurrencyContentDTOTest extends TestCase
 {
     #[Test]

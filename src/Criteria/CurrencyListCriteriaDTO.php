@@ -9,9 +9,16 @@ use JsonSerializable;
 /**
  * Typed management criteria for paginated currency reads.
  *
- * `languageCode` selects the exact content identity to join: null requests
- * the unlocalized content identity (`language_code IS NULL`); a non-null
- * value requests that exact language. No implicit language fallback applies.
+ * Every field is optional; omitted fields add no predicate.
+ *
+ * - `languageCode`: exact content identity to join; null requests the
+ *   unlocalized identity (`language_code IS NULL`), a string requests that
+ *   exact language; no implicit fallback applies.
+ * - `search`: matches the currency code or exact-language content name.
+ * - `code`: exact currency code (normalized to uppercase before matching).
+ * - `name`: contains match on the exact-language content name.
+ * - `isActive`: exact activation flag.
+ * - `id`: exact currency identifier.
  */
 final readonly class CurrencyListCriteriaDTO implements JsonSerializable
 {

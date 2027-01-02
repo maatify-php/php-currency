@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Maatify\Currency\Command;
 
 /**
- * Toggles the active / inactive flag for a currency.
+ * Sets the active / inactive flag for a currency.
+ *
+ * The service verifies the target exists and uses the same locked write scope
+ * as structural updates when the repository supports it.
  */
 final class UpdateCurrencyStatusCommand
 {

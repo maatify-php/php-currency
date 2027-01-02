@@ -8,12 +8,27 @@ use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use PDO;
 
+/**
+ * PDO read adapter for the configured ISO 4217 minor units of a currency.
+ *
+ * Reads only `maa_currency_currencies.decimal_places`; the result is
+ * independent of `is_active`.
+ */
 final readonly class PdoCurrencyDecimalPlacesReader implements CurrencyDecimalPlacesReaderInterface
 {
+    /**
+     * @param PDO $pdo qualified connection in exception mode on the package schema
+     */
     public function __construct(
         private PDO $pdo,
     ) {}
 
+    /**
+     * Returns the stored 0..4 decimal places for a normalized currency code, or
+     * null when the currency is unknown or the column is NULL.
+     *
+     * @throws CurrencyPersistenceException when PDO cannot prepare the lookup statement
+     */
     public function decimalPlacesForCode(string $code): ?int
     {
         $stmt = $this->pdo->prepare(

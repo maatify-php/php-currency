@@ -12,6 +12,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PdoCurrencyDropdownQuery::class)]
+/**
+ * Unit coverage for PDO dropdown exact-language binding, nullable names, and row mapping.
+ */
 final class PdoCurrencyDropdownQueryTest extends TestCase
 {
     #[Test]

@@ -10,6 +10,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CurrencyDropdownItemDTO::class)]
+/**
+ * Unit coverage for dropdown item nullable exact-language content and JSON shape.
+ */
 final class CurrencyDropdownItemDTOTest extends TestCase
 {
     #[Test]

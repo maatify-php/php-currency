@@ -8,9 +8,9 @@ use Maatify\Exceptions\Enum\ErrorCodeEnum;
 use Maatify\Exceptions\Exception\System\SystemMaatifyException;
 
 /**
- * Thrown when a low-level database operation fails inside the currency
- * infrastructure layer (PDO prepare failure, unexpected column type,
- * DI container misconfiguration, etc.).
+ * Thrown when a low-level persistence operation fails inside the currency
+ * infrastructure layer (PDO prepare/execution failure, malformed stored value,
+ * unresolved Host-wired dependency, or an undone ordering move settlement).
  *
  * Extends SystemMaatifyException (abstract) directly — the concrete sibling
  * DatabaseConnectionMaatifyException is final and cannot be inherited.
@@ -22,6 +22,7 @@ use Maatify\Exceptions\Exception\System\SystemMaatifyException;
  */
 final class CurrencyPersistenceException extends SystemMaatifyException implements CurrencyExceptionInterface
 {
+    /** Uses the package's system error category for persistence failures. */
     protected function defaultErrorCode(): ErrorCodeEnum
     {
         return ErrorCodeEnum::DATABASE_CONNECTION_FAILED;
@@ -31,11 +32,13 @@ final class CurrencyPersistenceException extends SystemMaatifyException implemen
     //  Named factory methods
     // ------------------------------------------------------------------ //
 
+    /** Creates the failure for a PDO statement that could not be prepared. */
     public static function prepareFailed(string $sql): self
     {
         return new self(sprintf('PDO::prepare() failed for query: %s', $sql));
     }
 
+    /** Creates the failure for a stored column value whose type violates the row contract. */
     public static function unexpectedColumnType(string $column, int $id): self
     {
         return new self(
@@ -43,6 +46,7 @@ final class CurrencyPersistenceException extends SystemMaatifyException implemen
         );
     }
 
+    /** Creates the failure for a Host-wired dependency that does not implement the expected type. */
     public static function containerTypeMismatch(string $expected): self
     {
         return new self(

@@ -26,6 +26,12 @@ interface CurrencyCommandRepositoryInterface
     //  Currency CRUD
     // ================================================================== //
 
+    /**
+     * Inserts one structural currency row and returns its persisted DTO.
+     *
+     * Display order is assigned by the persistence Ordering API; a duplicate
+     * normalized code raises `CurrencyCodeAlreadyExistsException`.
+     */
     public function create(CreateCurrencyCommand $command): CurrencyDTO;
 
     /**
@@ -33,6 +39,10 @@ interface CurrencyCommandRepositoryInterface
      */
     public function update(UpdateCurrencyCommand $command): CurrencyDTO;
 
+    /**
+     * Updates only the active flag of an existing currency and returns the
+     * persisted DTO; a missing row raises `CurrencyNotFoundException`.
+     */
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO;
 
     /**

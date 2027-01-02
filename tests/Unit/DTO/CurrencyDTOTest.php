@@ -10,6 +10,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(CurrencyDTO::class)]
+/**
+ * Unit coverage for CurrencyDTO row hydration, optional decimal places, and JSON shape.
+ */
 final class CurrencyDTOTest extends TestCase
 {
     /** @return array<string, mixed> */

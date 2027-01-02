@@ -29,14 +29,24 @@ use PDO;
 use PDOStatement;
 use Throwable;
 
+/**
+ * PDO repository for structural currency rows and exact-language content rows.
+ *
+ * SQL stays in this adapter; ordering and transaction mechanics are delegated
+ * to `maatify/php-persistence`. Creation and reorder use the persistence
+ * Ordering API, and the repository joins a caller-owned transaction when one
+ * is active.
+ */
 final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepositoryInterface, CurrencyWriteScopeInterface
 {
     private const CURRENCY_TABLE = 'maa_currency_currencies';
     private const CONTENT_TABLE = 'maa_currency_currency_contents';
 
     /**
-     * @param CurrencyQueryReaderInterface $queryReader  Injected for content read-back and
-     *                                                   existence checks of the package tables.
+     * @param PDO $pdo qualified connection in exception mode on the package schema
+     * @param CurrencyQueryReaderInterface $queryReader injected for content read-back and
+     *        existence checks of the package tables
+     * @param ScopedOrderingManager $orderingManager persistence ordering collaborator
      */
     public function __construct(
         private PDO                          $pdo,
@@ -281,6 +291,10 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     //  Private — ordering config
     // ================================================================== //
 
+    /**
+     * Builds the trusted persistence ordering configuration for the global
+     * currency display-order sequence.
+     */
     private function orderingConfig(): ScopedOrderingConfig
     {
         return new ScopedOrderingConfig(
@@ -304,6 +318,10 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
         );
     }
 
+    /**
+     * Reads one structural currency row as a DTO, optionally taking a
+     * `FOR UPDATE` lock, and raises `CurrencyNotFoundException` when absent.
+     */
     private function fetchDtoOrFail(int $id, bool $lock = false): CurrencyDTO
     {
         $stmt = $this->prepareOrFail(

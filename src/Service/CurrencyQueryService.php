@@ -29,6 +29,11 @@ use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
  */
 final class CurrencyQueryService implements CurrencyQueryServiceInterface, CurrencyManagementQueryServiceInterface
 {
+    /**
+     * @param CurrencyQueryReaderInterface $reader currency and exact-language content read port
+     * @param CurrencyDropdownQueryInterface $dropdownQuery dropdown read port used by the consumer dropdown methods
+     * @param CurrencyDecimalPlacesReaderInterface $decimalPlacesReader decimal-places read port used by decimalPlacesForCode()
+     */
     public function __construct(
         private readonly CurrencyQueryReaderInterface $reader,
         private readonly CurrencyDropdownQueryInterface $dropdownQuery,

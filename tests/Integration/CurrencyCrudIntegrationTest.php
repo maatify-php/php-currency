@@ -16,6 +16,9 @@ use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
 use PHPUnit\Framework\Attributes\Test;
 
+/**
+ * Exercises structural/content CRUD, typed failures, financial protection, status visibility, and Host transaction rollback on real MySQL.
+ */
 final class CurrencyCrudIntegrationTest extends CurrencyIntegrationTestCase
 {
     #[Test]

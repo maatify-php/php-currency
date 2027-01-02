@@ -11,6 +11,9 @@ use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
 use PDOException;
 use PHPUnit\Framework\Attributes\Test;
 
+/**
+ * Verifies the package tables, unique identities, CHECK constraints, NULL-safe content identity, and internal cascade on real MySQL.
+ */
 final class SchemaConstraintsIntegrationTest extends CurrencyIntegrationTestCase
 {
     #[Test]

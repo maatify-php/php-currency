@@ -7,8 +7,11 @@ namespace Maatify\Currency\Command;
 /**
  * Carries all data required to persist a new structural currency row.
  *
- * The localized/unlocalized name lives in `maa_currency_currency_contents`
- * and is created separately through `CreateCurrencyContentCommand`.
+ * `code` is normalized to uppercase by the service; `decimalPlaces` is
+ * required and must be 0..4; `isActive` defaults to true. Display order is
+ * assigned by the Package ordering integration, never supplied here. The
+ * localized/unlocalized name lives in `maa_currency_currency_contents` and is
+ * created separately through `CreateCurrencyContentCommand`.
  */
 final class CreateCurrencyCommand
 {

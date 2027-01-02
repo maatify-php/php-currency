@@ -27,7 +27,7 @@ use Maatify\PhpPersistence\Pagination\DTO\PageResultDTO;
  *      performed; `CurrencyDTO::$name` is null when no content row exists for
  *      that exact identity. The Host owns any fallback policy.
  *
- * ── Translation/content identity ─────────────────────────────────────────
+ * ── Content identity ─────────────────────────────────────────────────────
  *
  *  Content identity is `(currency_id, language_code)` where `NULL` is the
  *  single unlocalized identity. The Package performs only syntactic/storage
@@ -64,8 +64,17 @@ interface CurrencyQueryReaderInterface
     //  Single-record lookups
     // ================================================================== //
 
+    /**
+     * Finds one currency by id with exact matching of the requested nullable
+     * content language identity; returns null when no currency row exists.
+     */
     public function findById(int $id, ?string $languageCode = null): ?CurrencyDTO;
 
+    /**
+     * Finds one currency by normalized uppercase code with exact matching of
+     * the requested nullable content language identity; returns null when no
+     * currency row exists.
+     */
     public function findByCode(string $code, ?string $languageCode = null): ?CurrencyDTO;
 
     // ================================================================== //
@@ -100,5 +109,9 @@ interface CurrencyQueryReaderInterface
     //  Aggregates needed by the write side
     // ================================================================== //
 
+    /**
+     * Returns the highest stored display-order value for the currency scope,
+     * or 0 when the table is empty.
+     */
     public function maxDisplayOrder(): int;
 }

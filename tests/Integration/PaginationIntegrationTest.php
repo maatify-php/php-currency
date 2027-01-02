@@ -11,6 +11,9 @@ use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\PhpPersistence\Pagination\Criteria\PageRequest;
 use PHPUnit\Framework\Attributes\Test;
 
+/**
+ * Verifies management criteria, counts, sorting, page normalization, and content pagination through the shared paginator on real MySQL.
+ */
 final class PaginationIntegrationTest extends CurrencyIntegrationTestCase
 {
     #[Test]

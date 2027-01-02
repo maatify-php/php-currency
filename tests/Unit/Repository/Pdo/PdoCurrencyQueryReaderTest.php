@@ -12,6 +12,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PdoCurrencyQueryReader::class)]
+/**
+ * Unit coverage for PDO query reader exact content lookup and nullable content mapping.
+ */
 final class PdoCurrencyQueryReaderTest extends TestCase
 {
     #[Test]

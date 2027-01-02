@@ -11,6 +11,10 @@ declare(strict_types=1);
  * qualification work record.
  */
 
+use Maatify\Currency\ReleaseVerification\ReleaseArtifactRules;
+
+require __DIR__ . '/ReleaseArtifactRules.php';
+
 if ($argc !== 5) {
     fwrite(STDERR, "Usage: php scripts/rav/verify-release-artifact.php <root> <target> <sha> <composer.phar>\n");
     exit(2);
@@ -67,32 +71,6 @@ function readText(string $root, string $path): string
     return $content;
 }
 
-/**
- * @return list<string>
- */
-function listFiles(string $directory): array
-{
-    $files = [];
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
-    );
-    foreach ($iterator as $info) {
-        if (!$info instanceof SplFileInfo) {
-            continue;
-        }
-        if ($info->isLink()) {
-            throw new RuntimeException('Archive must not contain symbolic links: ' . $info->getPathname());
-        }
-        if ($info->isFile()) {
-            $path = str_replace('\\', '/', substr($info->getPathname(), strlen($directory) + 1));
-            $files[] = $path;
-        }
-    }
-    sort($files);
-
-    return $files;
-}
-
 function removeTree(string $path): void
 {
     if (!is_dir($path)) {
@@ -138,116 +116,6 @@ function gitTree(string $root, string $sha): array
     }
 
     return $tree;
-}
-
-/**
- * @param array<string, string> $tree
- */
-function verifyArchiveContents(string $archiveDir, array $tree, string $archiveLabel): void
-{
-    $archiveFiles = listFiles($archiveDir);
-    $prohibitedExact = [
-        'AGENTS.md',
-        '.gitignore',
-        '.php-cs-fixer.php',
-        'phpstan.neon',
-        'phpunit.xml',
-        '.gitattributes',
-        'composer.lock',
-    ];
-    $prohibitedPrefixes = [
-        '.agents/',
-        '.claude/',
-        'docs/php-engineering-standards/',
-        '.github/',
-        'vendor/',
-        '.phpunit.cache/',
-        'tmp/',
-    ];
-
-    foreach ($archiveFiles as $path) {
-        requireTrue(isset($tree[$path]), $archiveLabel . ' contains a file not present in the exact SHA: ' . $path);
-        $content = file_get_contents($archiveDir . '/' . $path);
-        requireTrue(is_string($content), $archiveLabel . ' file is unreadable: ' . $path);
-        $blob = sha1('blob ' . strlen($content) . "\0" . $content);
-        requireTrue($blob === $tree[$path], $archiveLabel . ' file differs from tracked blob: ' . $path);
-
-        requireTrue(!in_array($path, $prohibitedExact, true), $archiveLabel . ' contains prohibited file: ' . $path);
-        foreach ($prohibitedPrefixes as $prefix) {
-            requireTrue(!str_starts_with($path, $prefix), $archiveLabel . ' contains prohibited path: ' . $path);
-        }
-        $basename = basename($path);
-        requireTrue($basename !== '.DS_Store', $archiveLabel . ' contains IDE metadata: ' . $path);
-        requireTrue($basename !== '.phpunit.result.cache', $archiveLabel . ' contains local test artifacts: ' . $path);
-        requireTrue($basename !== '.env' && !str_starts_with($basename, '.env.'), $archiveLabel . ' contains environment file: ' . $path);
-        requireTrue(!str_ends_with($basename, '.pem') && !str_ends_with($basename, '.key'), $archiveLabel . ' contains secret-like file: ' . $path);
-    }
-
-    $required = [
-        'README.md',
-        'CURRENCY_PACKAGE_REFERENCE.md',
-        'CHANGELOG.md',
-        'SECURITY.md',
-        'CONTRIBUTING.md',
-        'CODE_OF_CONDUCT.md',
-        'LICENSE',
-        'composer.json',
-        'docs/guides/USAGE_GUIDE.md',
-        'docs/CI_VERIFICATION.md',
-        'docs/decisions/DECISIONS_INDEX.md',
-        'llms.txt',
-        'schema/currency.sql',
-        'schema/README.md',
-    ];
-    foreach ($required as $path) {
-        requireTrue(in_array($path, $archiveFiles, true), $archiveLabel . ' is missing required file: ' . $path);
-    }
-    foreach (array_keys($tree) as $path) {
-        if (str_starts_with($path, 'src/') && str_ends_with($path, '.php')) {
-            requireTrue(in_array($path, $archiveFiles, true), $archiveLabel . ' is missing runtime source: ' . $path);
-        }
-        if (str_starts_with($path, 'examples/') && str_ends_with($path, '.php')) {
-            requireTrue(in_array($path, $archiveFiles, true), $archiveLabel . ' is missing example: ' . $path);
-        }
-    }
-    requireTrue(isset($tree['DEPRECATIONS.md']) || !in_array('DEPRECATIONS.md', $archiveFiles, true), 'Unexpected DEPRECATIONS.md');
-    if (isset($tree['DEPRECATIONS.md'])) {
-        requireTrue(in_array('DEPRECATIONS.md', $archiveFiles, true), $archiveLabel . ' is missing DEPRECATIONS.md');
-    }
-
-    foreach ($archiveFiles as $path) {
-        if (!str_ends_with($path, '.md')) {
-            continue;
-        }
-        $markdown = file_get_contents($archiveDir . '/' . $path);
-        requireTrue(is_string($markdown), $archiveLabel . ' markdown is unreadable: ' . $path);
-        preg_match_all('/!?\[[^\]]*\]\(([^)]+)\)/', $markdown, $matches);
-        foreach ($matches[1] as $rawLink) {
-            $rawLink = trim($rawLink, " \t\n\r\0\x0B<>");
-            if ($rawLink === '' || str_starts_with($rawLink, '#')
-                || str_starts_with($rawLink, 'http://') || str_starts_with($rawLink, 'https://')
-                || str_starts_with($rawLink, 'mailto:')) {
-                continue;
-            }
-            $targetPath = rawurldecode(explode('#', $rawLink, 2)[0]);
-            if ($targetPath === '') {
-                continue;
-            }
-            $resolved = $archiveDir . '/' . dirname($path);
-            if (dirname($path) === '.') {
-                $resolved = $archiveDir;
-            }
-            $candidate = realpath($resolved . '/' . $targetPath);
-            requireTrue(
-                $candidate !== false && str_starts_with($candidate, realpath($archiveDir) . DIRECTORY_SEPARATOR),
-                $archiveLabel . ' has escaping link in ' . $path . ': ' . $rawLink,
-            );
-            requireTrue(
-                $candidate !== false && file_exists($candidate),
-                $archiveLabel . ' has broken relative link in ' . $path . ': ' . $rawLink,
-            );
-        }
-    }
 }
 
 $results = [];
@@ -393,10 +261,10 @@ try {
         $extractComposer = runProcess(['tar', '-xf', $composerTar, '-C', $tempDir . '/composer-files']);
         requireTrue($extractComposer['code'] === 0, 'composer archive extraction failed: ' . $extractComposer['err']);
 
-        verifyArchiveContents($tempDir . '/git', $tree, 'git archive');
-        verifyArchiveContents($tempDir . '/composer-files', $tree, 'composer archive');
-        $gitFiles = listFiles($tempDir . '/git');
-        $composerFiles = listFiles($tempDir . '/composer-files');
+        ReleaseArtifactRules::validateArchive($tempDir . '/git', $tree, 'git archive');
+        ReleaseArtifactRules::validateArchive($tempDir . '/composer-files', $tree, 'composer archive');
+        $gitFiles = ReleaseArtifactRules::listFiles($tempDir . '/git');
+        $composerFiles = ReleaseArtifactRules::listFiles($tempDir . '/composer-files');
         requireTrue($gitFiles === $composerFiles, 'git archive and composer archive file sets differ');
         $archiveData = [
             'git_archive_sha256' => hash_file('sha256', $gitTar),

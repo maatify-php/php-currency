@@ -86,9 +86,11 @@ COMPOSER_PHAR=/path/to/composer-2.11.3.phar bash scripts/verify-release-artifact
 The command checks the mechanical `A` components for `RP-MANIFEST`, `RP-FILES`,
 `RP-DIST`, and `RP-CL-STRUCT`, plus supporting target/install/SECURITY and
 false-publication guards. It inspects both `git archive` and `composer archive`
-for required files, prohibited governance/development/secret content, exact
-byte correspondence to the candidate SHA tree, and retained relative Markdown
-links. The `B` components (`RP-ID-TARGET`, `RP-INSTALL`, `RP-SEC-LIFECYCLE`
+for required files, prohibited governance/development/IDE/secret content
+(including `.idea/`, `.vscode/`, editor/project metadata, caches, and local
+artifacts), exact byte correspondence to the candidate SHA tree, and retained
+relative links in Markdown documents and `llms.txt` (inline and reference-style
+links, including their definitions). The `B` components (`RP-ID-TARGET`, `RP-INSTALL`, `RP-SEC-LIFECYCLE`
 semantic parts, `RP-NO-FALSE-PUB`, `RP-TIME-SCOPE`, and `RP-CL-SEMANTIC`)
 remain subject to Lead semantic acceptance recorded in the retained
 qualification work record.

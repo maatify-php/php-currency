@@ -62,59 +62,6 @@ final class CurrencyCommandServiceTest extends TestCase
         self::assertSame($precision, $repo->created[0]->decimalPlaces);
     }
 
-    /** @return iterable<string, array{int}> */
-    public static function invalidPrecisions(): iterable
-    {
-        yield 'negative' => [-1];
-        yield 'five' => [5];
-        yield 'large' => [100];
-    }
-
-    #[Test]
-    #[DataProvider('invalidPrecisions')]
-    public function create_rejectsPrecisionOutsideZeroToFour(int $precision): void
-    {
-        $repo = new FakeCommandRepository();
-        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
-
-        $this->expectException(CurrencyInvalidArgumentException::class);
-        try {
-            $service->create(new CreateCurrencyCommand('XYZ', 'x', $precision));
-        } finally {
-            self::assertSame([], $repo->created);
-        }
-    }
-
-    #[Test]
-    public function create_withoutPrecisionIsATypeError(): void
-    {
-        $this->expectException(\ArgumentCountError::class);
-        (new \ReflectionClass(CreateCurrencyCommand::class))->newInstanceArgs(['XYZ', 'x']);
-    }
-
-    // ------------------------------------------------------------------ //
-    //  update — validation
-    // ------------------------------------------------------------------ //
-
-    #[Test]
-    #[DataProvider('invalidPrecisions')]
-    public function update_rejectsPrecisionOutsideZeroToFour(int $precision): void
-    {
-        $repo = new FakeCommandRepository();
-        $service = new CurrencyCommandService(
-            $repo,
-            new FakeQueryReader([self::currency(1, 'USD', null)]),
-            new FakeUsageChecker(false),
-        );
-
-        $this->expectException(CurrencyInvalidArgumentException::class);
-        try {
-            $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, $precision));
-        } finally {
-            self::assertSame([], $repo->updated);
-        }
-    }
-
     // ------------------------------------------------------------------ //
     //  update — protection after financial use
     // ------------------------------------------------------------------ //

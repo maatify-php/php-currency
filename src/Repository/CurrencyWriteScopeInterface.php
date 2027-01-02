@@ -20,7 +20,8 @@ interface CurrencyWriteScopeInterface
     /**
      * @param Closure(CurrencyDTO): CurrencyDTO $write
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
-     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when package PDO storage fails
+     * @throws \PDOException when a Host callback propagates a PDOException unchanged
      */
     public function withLockedCurrency(int $id, Closure $write): CurrencyDTO;
 }

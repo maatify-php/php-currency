@@ -59,7 +59,7 @@ $queries = new CurrencyQueryService(
 );
 $commands = new CurrencyCommandService($commandRepository, $reader);
 
-$code = strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
+$code = chr(random_int(65, 90)) . chr(random_int(65, 90)) . chr(random_int(65, 90));
 $currency = $commands->create(new CreateCurrencyCommand($code, '$', 2));
 if ($currency->displayOrder !== 1) {
     throw new RuntimeException('First currency should receive display_order 1.');

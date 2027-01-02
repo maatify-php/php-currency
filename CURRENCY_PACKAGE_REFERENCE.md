@@ -129,8 +129,17 @@ Host-owned financial usage boundary, `Exception/` for the exception marker).
 
 ### 4.3 Commands
 
-All commands are immutable data carriers; input validation and orchestration
-belong to `CurrencyCommandService`.
+All commands are `final readonly` self-validating value objects (Package
+Building §8). Constructors validate the input contract and MUST NOT perform
+business orchestration: `code` must be a three-letter ASCII ISO 4217 code
+(lowercase accepted; the service normalizes uppercase before persistence),
+required text fields (`symbol`, `name`, and non-null `languageCode`) must not
+be blank, Host IDs (`id`, `currencyId`, `contentId`) must be positive integers,
+and `decimalPlaces` must be 0..4 when supplied. Schema length, uniqueness, and
+referential constraints remain enforced at the database boundary; existence,
+uniqueness, financial-usage, and ordering orchestration belong to
+`CurrencyCommandService`. Display order is never accepted by command
+constructors.
 
 ```php
 CreateCurrencyCommand(
@@ -139,6 +148,7 @@ CreateCurrencyCommand(
     int $decimalPlaces,
     bool $isActive = true,
 )
+// Constructor validates code (3 ASCII letters), non-blank symbol, decimalPlaces 0..4.
 // display_order is never accepted by CreateCurrencyCommand; the Package assigns
 // it through maatify/php-persistence Ordering (getNextPositionForUpdate inside
 // PdoTransactionRunner).
@@ -150,18 +160,23 @@ UpdateCurrencyCommand(
     bool $isActive,
     ?int $decimalPlaces = null, // null leaves the stored value untouched
 )
+// Constructor validates positive id, 3-letter code, non-blank symbol, and decimalPlaces 0..4 or null.
 
 UpdateCurrencyStatusCommand(int $id, bool $isActive)
+// Constructor validates positive id.
 
 CreateCurrencyContentCommand(
     int $currencyId,
     ?string $languageCode, // null = unlocalized identity
     string $name,
 )
+// Constructor validates positive currencyId, non-blank name, and non-blank languageCode when non-null.
 
 UpdateCurrencyContentCommand(int $contentId, string $name)
+// Constructor validates positive contentId and non-blank name.
 
 DeleteCurrencyContentCommand(int $contentId)
+// Constructor validates positive contentId.
 ```
 
 ### 4.4 DTOs
@@ -427,8 +442,8 @@ decimalPlacesForCode(string $code): ?int
 ```php
 create(CreateCurrencyCommand $command): CurrencyDTO
 // throws CurrencyCodeAlreadyExistsException
-// throws CurrencyInvalidArgumentException when decimalPlaces is outside 0..4
 // throws CurrencyPersistenceException when PDO storage fails
+// Input contract (including decimalPlaces 0..4) is validated by CreateCurrencyCommand.
 ```
 
 - Structural row only; the name/content row is created separately with
@@ -450,8 +465,9 @@ create(CreateCurrencyCommand $command): CurrencyDTO
 ```php
 update(UpdateCurrencyCommand $command): CurrencyDTO
 // throws CurrencyNotFoundException, CurrencyCodeAlreadyExistsException,
-//        CurrencyInvalidArgumentException, CurrencyPrecisionLockedException,
-//        CurrencyPersistenceException
+//        CurrencyPrecisionLockedException, CurrencyPersistenceException
+// Input contract (including positive id and decimalPlaces 0..4 or null) is validated
+// by UpdateCurrencyCommand.
 ```
 
 - Full structural replace; `display_order` is never updated here.
@@ -588,7 +604,7 @@ extend `maatify/exceptions` families.
 | `CurrencyContentNotFoundException` | NotFound | 404 | Content row not found by content id |
 | `CurrencyCodeAlreadyExistsException` | Conflict | 409 | Duplicate ISO 4217 code on create/update (MySQL `errorInfo` SQLSTATE `23000`, driver code `1062`) |
 | `CurrencyContentAlreadyExistsException` | Conflict | 409 | Content already exists for the exact `(currency_id, language_code)` identity (MySQL `errorInfo` SQLSTATE `23000`, driver code `1062`) |
-| `CurrencyInvalidArgumentException` | Validation | 400 | `decimalPlaces` outside `0..4`; `newOrder < 1`; unexpected DTO row value type |
+| `CurrencyInvalidArgumentException` | Validation | 400 | Blank required command field; non-positive Host ID; invalid three-letter code; `decimalPlaces` outside `0..4`; `newOrder < 1`; unexpected DTO row value type |
 | `CurrencyPrecisionLockedException` | Validation | 400 | `code` or an already configured `decimal_places` changed on a financially used currency, or no usage checker bound |
 | `CurrencyPersistenceException` | System | 500 | PDO prepare/execution/fetch failure (original `PDOException` preserved as `previous`) or an ordering move not applied to an existing target |
 

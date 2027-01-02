@@ -34,7 +34,6 @@ interface CurrencyCommandServiceInterface
      * `createContent()`.
      *
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
-     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when decimalPlaces is outside 0..4
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when persistence fails, including exhausted concurrent deadlock replay
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO;
@@ -46,9 +45,9 @@ interface CurrencyCommandServiceInterface
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
-     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException
      * @throws \Maatify\Currency\Exception\CurrencyPrecisionLockedException
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
+     * @throws \PDOException when a Host-provided usage checker propagates one unchanged
      */
     public function update(UpdateCurrencyCommand $command): CurrencyDTO;
 
@@ -74,6 +73,7 @@ interface CurrencyCommandServiceInterface
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
      * @throws \Maatify\Currency\Exception\CurrencyContentAlreadyExistsException
+     * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException when the inserted row cannot be read back
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO;

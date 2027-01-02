@@ -67,8 +67,10 @@ $queries = new CurrencyQueryService(
 );
 $commands = new CurrencyCommandService($commandRepository, $reader, $usageChecker);
 
-$codeA = strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
-$codeB = strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
+$codeA = chr(random_int(65, 90)) . chr(random_int(65, 90)) . chr(random_int(65, 90));
+do {
+    $codeB = chr(random_int(65, 90)) . chr(random_int(65, 90)) . chr(random_int(65, 90));
+} while ($codeB === $codeA);
 $currencyA = $commands->create(new CreateCurrencyCommand($codeA, '$', 2));
 $currencyB = $commands->create(new CreateCurrencyCommand($codeB, '€', 2));
 $content = $commands->createContent(new CreateCurrencyContentCommand($currencyA->id, 'ar', 'قديم'));
@@ -101,7 +103,9 @@ if ($positionB === false || $positionA === false || $positionB > $positionA) {
 echo "reorder passed: " . implode(', ', $orderedCodes) . "\n";
 
 // Restricted change on a financially used currency is refused; symbol-only update is allowed.
-$newCode = strtoupper(substr(bin2hex(random_bytes(2)), 0, 3));
+do {
+    $newCode = chr(random_int(65, 90)) . chr(random_int(65, 90)) . chr(random_int(65, 90));
+} while ($newCode === $codeA || $newCode === $codeB);
 try {
     $commands->update(new UpdateCurrencyCommand($currencyA->id, $newCode, '$', true, 2));
     throw new RuntimeException('Code change on a financially used currency must be refused.');

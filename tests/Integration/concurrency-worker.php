@@ -13,9 +13,11 @@ declare(strict_types=1);
 use Maatify\Currency\Command\CreateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Contract\CurrencyFinancialUsageCheckerInterface;
+use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyCommandRepository;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyQueryReader;
 use Maatify\Currency\Service\CurrencyCommandService;
+use PDOException;
 
 $fail = static function (string $message): never {
     fwrite(STDERR, $message . PHP_EOL);
@@ -31,6 +33,35 @@ $waitForFile = static function (string $path, float $timeoutSeconds = 20.0): voi
         usleep(2000);
     }
 };
+
+/**
+ * Simulates the documented Host retry boundary for MySQL deadlocks
+ * (SQLSTATE 40001, driver code 1213) surfaced by concurrent operations.
+ *
+ * @template T
+ * @param callable(): T $operation
+ * @return T
+ */
+function runWithDeadlockRetry(callable $operation): mixed
+{
+    for ($attempt = 1; $attempt <= 10; $attempt++) {
+        try {
+            return $operation();
+        } catch (Throwable $e) {
+            $previous = $e instanceof CurrencyPersistenceException ? $e->getPrevious() : null;
+            $errorInfo = $previous instanceof PDOException ? $previous->errorInfo : null;
+            $isDeadlock = is_array($errorInfo)
+                && ($errorInfo[0] ?? null) === '40001'
+                && ($errorInfo[1] ?? null) === 1213;
+            if (!$isDeadlock || $attempt === 10) {
+                throw $e;
+            }
+            usleep(random_int(1000, 20000));
+        }
+    }
+
+    throw new RuntimeException('Deadlock retry loop ended unexpectedly.');
+}
 
 $argv = $_SERVER['argv'] ?? [];
 if (!is_array($argv)) {
@@ -117,13 +148,17 @@ try {
         echo "OK hold-update {$currencyId} {$updated->decimalPlaces}\n";
     } elseif ($mode === 'create') {
         $commands = new CurrencyCommandService($repository, $reader, null);
-        $created = $commands->create(new CreateCurrencyCommand($firstArg, '$', 2));
+        $created = runWithDeadlockRetry(static fn() => $commands->create(new CreateCurrencyCommand($firstArg, '$', 2)));
         echo "OK create {$created->code} {$created->id} {$created->displayOrder}\n";
     } elseif ($mode === 'reorder') {
         $currencyId = (int) $firstArg;
         $newOrder = (int) $secondArg;
         $commands = new CurrencyCommandService($repository, $reader, null);
-        $commands->reorder($currencyId, $newOrder);
+        runWithDeadlockRetry(static function () use ($commands, $currencyId, $newOrder): bool {
+            $commands->reorder($currencyId, $newOrder);
+
+            return true;
+        });
         echo "OK reorder {$currencyId} {$newOrder}\n";
     } elseif ($mode === 'update') {
         $currencyId = (int) $firstArg;

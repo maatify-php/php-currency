@@ -29,6 +29,7 @@ No version has been published to an external Composer distribution yet. The entr
 - Canonicalized source placement to `Repository/` contracts and `Repository/Pdo/` implementations, with service contracts in `Service/`.
 - Removed the runtime dependency on `maatify/php-language-core`; language identity is Host-owned and the Package performs no implicit language fallback.
 - Updated the canonical Package Reference at `CURRENCY_PACKAGE_REFERENCE.md` and added the presentation files, Usage Guide, examples, and `llms.txt`.
+- Example smoke execution resets the package tables before each example so every example starts from a clean state and the result is independent of execution order or prior runs.
 
 ### Fixed
 

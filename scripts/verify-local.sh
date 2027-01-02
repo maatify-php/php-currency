@@ -77,11 +77,14 @@ vendor/bin/phpstan analyse --no-progress
 echo "==> Code style dry-run (§8)"
 vendor/bin/php-cs-fixer fix --dry-run --diff
 
-echo "==> PHPUnit complete maintained suite (§8)"
-vendor/bin/phpunit --display-all-issues --fail-on-all-issues
+echo "==> PHPUnit Unit suite (§8)"
+vendor/bin/phpunit --testsuite unit --display-all-issues --fail-on-all-issues
 
 echo "==> Example smoke verification on disposable MySQL (§8, §10.2)"
 bash scripts/with-integration-db.sh bash scripts/verify-examples.sh
+
+echo "==> MySQL Integration suite with repeatability (§11)"
+bash scripts/with-integration-db.sh bash scripts/integration-suite.sh
 
 echo "==> Explicit whitespace verification (§8)"
 bash scripts/check-whitespace.sh

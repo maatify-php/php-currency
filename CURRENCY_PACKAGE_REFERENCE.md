@@ -70,9 +70,11 @@ stable, framework-agnostic PHP read contracts for it:
   Host actors/names, or reads another Package's internal storage. Time-window,
   audit-history, and cross-package aggregations are Host concerns.
 
-Real-engine Integration verification of persisted count/filter/pagination
-semantics is not yet present in this repository; Unit and schema-contract tests
-cover the behavior without a database.
+Real-engine Integration verification runs on MySQL `8.0.16` and `8.4` through
+`compose.integration.yaml` and `scripts/with-integration-db.sh`; the Integration
+suite covers schema constraints, CRUD, exact content identity, financial
+protection, pagination counts/filters/sorting, ordering, transaction rollback,
+and repeatability.
 
 ---
 
@@ -616,9 +618,11 @@ try {
   database-enforced rules, and verification.
 - [`docs/CI_VERIFICATION.md`](docs/CI_VERIFICATION.md) — pinned tools, local
   parity command sequence, and CI gates.
-- Unit suite: `tests/Unit/` (`composer test` / `composer test:unit`); contract
-  coverage, schema contract, DTO, service, and repository tests.
+- Unit suite: `tests/Unit/` (`composer test:unit`); contract coverage, schema
+  contract, DTO, service, and repository tests.
+- Integration suite: `tests/Integration/` (`composer test:integration` against
+  disposable MySQL; `composer test` runs both suites through the integration
+  orchestration); MySQL `8.0.16` and `8.4` with a repeated run proving
+  repeatability.
 - Code style: `.php-cs-fixer.php` (`@PER-CS3x0`, non-risky) with
   `composer format` and `composer format:check`.
-- Real-engine Integration suite is not yet present in this repository; see the
-  repository issue tracker for the open Integration coverage work.

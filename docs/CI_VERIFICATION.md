@@ -46,8 +46,8 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 | المرحلة | PHP | رسوم التبعيات | الفحوص |
 | --- | --- | --- | --- |
 | `php-compatibility` | `8.4`، `8.5`، `8.6` | أحدث توافق على المنصة الفعلية (مع إزالة `platform.php` مؤقتًا) | interpreter + validate + boundary + platform + lint + PHPStan + code style dry-run (8.4 فقط) + PHPUnit + مثال smoke على MySQL (8.4 فقط) + whitespace |
-| `lowest-dependencies` | `8.4` | `--prefer-lowest --prefer-stable` مع `platform.php: 8.4.0` | interpreter + validate + boundary + platform + PHPStan + PHPUnit |
-| `integration` | `8.4` | PHP 8.4 مع مصفوفة MySQL: `8.0.16`، `8.4` (عبر `CURRENCY_INTEGRATION_DB_IMAGE`) | interpreter + validate + boundary + platform + `scripts/with-integration-db.sh` + `scripts/integration-suite.sh` (تشغيل مزدوج للـRepeatability) |
+| `lowest-dependencies` | `8.4` | `--prefer-lowest --prefer-stable` مع `platform.php: 8.4.0` | interpreter + validate + boundary + platform + PHPStan + PHPUnit + `scripts/with-integration-db.sh` + `scripts/integration-suite.sh` |
+| `integration` | `8.4`، `8.6` | PHP 8.4/8.6 مع مصفوفة MySQL: `8.0.16`، `8.4` (عبر `CURRENCY_INTEGRATION_DB_IMAGE`) | interpreter + validate + boundary + platform + `scripts/with-integration-db.sh` + `scripts/integration-suite.sh` (تشغيل مزدوج للـRepeatability) |
 | `consumer-verification` | `8.4` | PHP 8.4 مع Composer consumer root نظيف خارج جذر المكتبة | interpreter + validate + boundary + `scripts/verify-consumer.sh` (تثبيت الـartifact كـdependency، production autoload، schema المثبتة، وتشغيل workflow عام مرتين على MySQL مؤقت جديد) |
 | `audit` | `8.6` | أحدث توافق (مع إزالة `platform.php` مؤقتًا) | interpreter + dependency-policy audit + `actionlint` |
 

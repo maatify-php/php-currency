@@ -30,6 +30,7 @@ interface CurrencyCommandServiceInterface
      *
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
      * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when decimalPlaces is outside 0..4
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when persistence fails, including exhausted concurrent deadlock replay
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO;
 

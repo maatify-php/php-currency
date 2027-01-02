@@ -20,6 +20,7 @@ use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
+use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Exception\CurrencyPrecisionLockedException;
 
 /**
@@ -52,6 +53,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
     /**
      * @throws CurrencyCodeAlreadyExistsException
      * @throws CurrencyInvalidArgumentException  when decimalPlaces is outside 0..4
+     * @throws CurrencyPersistenceException      when persistence fails, including exhausted concurrent deadlock replay
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO
     {

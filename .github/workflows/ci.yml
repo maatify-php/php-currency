@@ -187,6 +187,42 @@ jobs:
           CURRENCY_INTEGRATION_DB_IMAGE: mysql:${{ matrix.mysql }}
         run: bash scripts/with-integration-db.sh bash scripts/integration-suite.sh
 
+  consumer-verification:
+    name: Consumer Verification Harness (PHP 8.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          extensions: pdo, pdo_mysql, mbstring, dom, xml, tokenizer
+          coverage: none
+          tools: none
+
+      - name: Verify actual PHP interpreter (§7.1)
+        run: php scripts/check-interpreter.php "8.4" --require-stable
+
+      - name: Install pinned Composer 2.11.3 phar (§5.1)
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" -o "${RUNNER_TEMP}/composer.phar"
+          actual="$(sha256sum "${RUNNER_TEMP}/composer.phar" | awk '{print $1}')"
+          test "${actual}" = "${COMPOSER_PHAR_SHA256}"
+          echo "COMPOSER_PHAR=${RUNNER_TEMP}/composer.phar" >> "${GITHUB_ENV}"
+          php "${RUNNER_TEMP}/composer.phar" --version
+
+      - name: Composer strict validation and require.php boundary (§5, §7.1)
+        run: |
+          php "${COMPOSER_PHAR}" validate --strict
+          php scripts/check-php-constraint.php
+
+      - name: External Consumer Verification Harness with clean states (§2.2, Testing §3.4)
+        run: bash scripts/verify-consumer.sh
+
   audit:
     name: Dependency policy and workflow lint
     runs-on: ubuntu-latest
@@ -254,7 +290,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [php-compatibility, lowest-dependencies, audit, integration]
+    needs: [php-compatibility, lowest-dependencies, audit, integration, consumer-verification]
     steps:
       - name: Enforce stable aggregate gate (§16)
         env:
@@ -262,13 +298,15 @@ jobs:
           LOWEST_DEPENDENCIES_RESULT: ${{ needs.lowest-dependencies.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
+          CONSUMER_VERIFICATION_RESULT: ${{ needs.consumer-verification.result }}
         run: |
           set -Eeuo pipefail
           echo "php-compatibility: ${PHP_COMPATIBILITY_RESULT}"
           echo "lowest-dependencies: ${LOWEST_DEPENDENCIES_RESULT}"
           echo "audit: ${AUDIT_RESULT}"
           echo "integration: ${INTEGRATION_RESULT}"
-          for result in "${PHP_COMPATIBILITY_RESULT}" "${LOWEST_DEPENDENCIES_RESULT}" "${AUDIT_RESULT}" "${INTEGRATION_RESULT}"; do
+          echo "consumer-verification: ${CONSUMER_VERIFICATION_RESULT}"
+          for result in "${PHP_COMPATIBILITY_RESULT}" "${LOWEST_DEPENDENCIES_RESULT}" "${AUDIT_RESULT}" "${INTEGRATION_RESULT}" "${CONSUMER_VERIFICATION_RESULT}"; do
             if [ "${result}" != "success" ]; then
               echo "::error::CI verification did not succeed (${result})"
               exit 1

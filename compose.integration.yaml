@@ -1,7 +1,8 @@
 # Package-owned Integration infrastructure for maatify/currency.
 #
 # Single canonical definition used by scripts/with-integration-db.sh for
-# database-backed example smoke execution and future Integration tests.
+# database-backed example smoke execution, Integration tests, and the
+# Consumer Verification Harness.
 # It provisions only the real database the package persists to; the PHP runner
 # stays on the Host/CI PHP runtime. Nothing here is a consumer runtime dependency.
 #

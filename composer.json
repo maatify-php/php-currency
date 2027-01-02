@@ -54,6 +54,7 @@
     "test": "bash scripts/with-integration-db.sh phpunit --display-all-issues --fail-on-all-issues",
     "test:integration": "bash scripts/with-integration-db.sh bash scripts/integration-suite.sh",
     "test:unit": "phpunit --testsuite unit --display-all-issues --fail-on-all-issues",
+    "verify:consumer": "bash scripts/verify-consumer.sh",
     "verify:examples": "bash scripts/with-integration-db.sh bash scripts/verify-examples.sh"
   },
   "config": {

@@ -27,18 +27,19 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 4. إزالة `platform.php` مؤقتًا ثم `composer update --no-interaction --prefer-dist --no-progress` على المنصة الفعلية، ثم استعادة `composer.json` (§5، §6، §23.3)
 5. `composer check-platform-reqs` بلا أي تجاوز للمنصة (§5، §7.1)
 6. `php -l` على كل ملفات PHP تحت `src/` و`tests/` و`scripts/` و`examples/` (§8)
-7. `vendor/bin/phpstan analyse --no-progress` — level max على `src/` و`tests/`، بلا baseline ولا suppressions (§8، §21)
+7. `vendor/bin/phpstan analyse --no-progress` — level max على `src/` و`tests/` و`examples/`، بلا baseline ولا suppressions (§8، §21)
 8. `vendor/bin/php-cs-fixer fix --dry-run --diff` — فحص code style غير مُعدِّل وفق `.php-cs-fixer.php` (`@PER-CS3x0`) (§8)
 9. `vendor/bin/phpunit --testsuite unit --display-all-issues --fail-on-all-issues` (§8) — يشمل اختبار عقد ملف السكيما `tests/Unit/Schema/SchemaFileContractTest.php`؛ على platform 8.4.0 يحل `phpunit/phpunit` 12.5.x وعلى المنصة الفعلية يحل 13.5.7
 10. `bash scripts/with-integration-db.sh bash scripts/verify-examples.sh` — تشغيل كل الأمثلة على MySQL مؤقت معزول عبر `compose.integration.yaml` مع تطبيق `schema/currency.sql` وتفكيك كامل للموارد؛ يتطلب Docker (§8، §10.2)
 11. `bash scripts/with-integration-db.sh bash scripts/integration-suite.sh` — Integration suite كاملة على MySQL حقيقي مع تكرار التشغيل مرتين لإثبات Repeatability وعدم وجود residue، وتفكيك كامل؛ يتطلب Docker (§11)
-12. `bash scripts/check-whitespace.sh` — `git diff --check` + فحص المسافات الزائدة وعلامات الدمج في كل الملفات المتتبّعة (§8)
-13. `composer audit --no-interaction --abandoned=fail` مع حظر متغيرات تخفيف السياسة (§5.1، §9)
-14. `bash scripts/verify-governance.sh` — `actionlint` + helper الحوكمة
+12. `bash scripts/verify-consumer.sh` — Consumer Verification Harness خارجي: ينشئ Composer consumer root نظيفًا خارج جذر المكتبة، يحل ويثبّت `maatify/currency` كـdependency عبر Composer، يثبت production PSR-4 autoload، يطبّق `schema/currency.sql` من الـartifact المثبت، ويشغّل workflow عامًا عبر الـpublic API؛ يُنفّذ مرتين كل مرة على MySQL مؤقت جديد وتفكيك كامل؛ يتطلب Docker و`COMPOSER_PHAR` (§2.2، Testing §3.4)
+13. `bash scripts/check-whitespace.sh` — `git diff --check` + فحص المسافات الزائدة وعلامات الدمج في كل الملفات المتتبّعة (§8)
+14. `composer audit --no-interaction --abandoned=fail` مع حظر متغيرات تخفيف السياسة (§5.1، §9)
+15. `bash scripts/verify-governance.sh` — `actionlint` + helper الحوكمة
 
 ## بوابات GitHub Actions
 - `.github/workflows/governance.yml` → **`Governance Gate`** (ثابت الاسم، يفحص `needs.verify.result`)
-- `.github/workflows/ci.yml` → **`CI Gate`** (ثابت الاسم، يفحص `php-compatibility` و`lowest-dependencies` و`audit`)
+- `.github/workflows/ci.yml` → **`CI Gate`** (ثابت الاسم، يفحص `php-compatibility` و`lowest-dependencies` و`integration` و`consumer-verification` و`audit`)
 - حماية `main` تتطلب هذين الـgate فقط، بلا إلزام مراجعة بشرية، مع `enforce_admins: true` و`strict: true`.
 
 ### مصفوفة التوافق
@@ -47,6 +48,9 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
 | `php-compatibility` | `8.4`، `8.5`، `8.6` | أحدث توافق على المنصة الفعلية (مع إزالة `platform.php` مؤقتًا) | interpreter + validate + boundary + platform + lint + PHPStan + code style dry-run (8.4 فقط) + PHPUnit + مثال smoke على MySQL (8.4 فقط) + whitespace |
 | `lowest-dependencies` | `8.4` | `--prefer-lowest --prefer-stable` مع `platform.php: 8.4.0` | interpreter + validate + boundary + platform + PHPStan + PHPUnit |
 | `integration` | `8.4` | PHP 8.4 مع مصفوفة MySQL: `8.0.16`، `8.4` (عبر `CURRENCY_INTEGRATION_DB_IMAGE`) | interpreter + validate + boundary + platform + `scripts/with-integration-db.sh` + `scripts/integration-suite.sh` (تشغيل مزدوج للـRepeatability) |
+| `consumer-verification` | `8.4` | PHP 8.4 مع Composer consumer root نظيف خارج جذر المكتبة | interpreter + validate + boundary + `scripts/verify-consumer.sh` (تثبيت الـartifact كـdependency، production autoload، schema المثبتة، وتشغيل workflow عام مرتين على MySQL مؤقت جديد) |
 | `audit` | `8.6` | أحدث توافق (مع إزالة `platform.php` مؤقتًا) | interpreter + dependency-policy audit + `actionlint` |
 
-بنية Integration موحدة: `compose.integration.yaml` + `scripts/with-integration-db.sh` (MySQL مؤقت معزول، credentials مؤقتة، منفذ loopback ديناميكي، healthcheck، تطبيق `schema/currency.sql`، وتفكيك كامل عند النجاح والفشل) وتُستخدم للأمثلة (`verify-examples.sh`) واختبارات Integration (`integration-suite.sh` بتشغيل مزدوج). المتغيرات المتاحة للاختبارات: `CURRENCY_INTEGRATION_DB_DSN`، `CURRENCY_INTEGRATION_DB_USER`، `CURRENCY_INTEGRATION_DB_PASSWORD`. لا يوجد Consumer Verification Harness مطلوب حاليًا لعدم وجود عقد مزوّد خارجي أو Host مثبت.
+بنية Integration موحدة: `compose.integration.yaml` + `scripts/with-integration-db.sh` (MySQL مؤقت معزول، credentials مؤقتة، منفذ loopback ديناميكي، healthcheck، تطبيق `schema/currency.sql`، وتفكيك كامل عند النجاح والفشل) وتُستخدم للأمثلة (`verify-examples.sh`) واختبارات Integration (`integration-suite.sh` بتشغيل مزدوج) والـConsumer Verification Harness (`verify-consumer.sh` بتشغيلين من consumer states نظيفة). المتغيرات المتاحة للاختبارات: `CURRENCY_INTEGRATION_DB_DSN`، `CURRENCY_INTEGRATION_DB_USER`، `CURRENCY_INTEGRATION_DB_PASSWORD`.
+
+Consumer Verification Harness (`scripts/verify-consumer.sh` + `scripts/cvh/run-consumer.sh` + `tests/Consumer/consumer-workflow.php`) دليل خارجي مستقل وفق `TESTING_STANDARD §3.4`: يشغّل الـworkflow عبر Composer consumer root منفصل مثبت فيه `maatify/currency` كـdependency مع production autoload فقط، ويستخدم `schema/currency.sql` من الـartifact المثبت، ولا يعتمد على `autoload-dev` أو test namespace أو بيئة المكتبة، ويُشغّل مرتين من حالة نظيفة.

@@ -10,6 +10,8 @@
 #
 # Examples:
 #   scripts/with-integration-db.sh bash scripts/verify-examples.sh
+#   scripts/with-integration-db.sh bash scripts/integration-suite.sh
+#   scripts/with-integration-db.sh bash scripts/cvh/run-consumer.sh
 set -Eeuo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

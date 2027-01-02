@@ -16,9 +16,10 @@ composer format:check
 composer test:unit
 composer test:integration
 composer verify:examples
+COMPOSER_PHAR=/path/to/composer-2.11.3.phar composer verify:consumer
 ```
 
-`composer verify:examples` requires Docker and the Docker Compose plugin; it starts a disposable MySQL container, applies `schema/currency.sql`, runs every example, and removes containers and volumes on success and failure.
+`composer verify:examples` requires Docker and the Docker Compose plugin; it starts a disposable MySQL container, applies `schema/currency.sql`, runs every example, and removes containers and volumes on success and failure. `composer verify:consumer` requires Docker, the Docker Compose plugin, and the pinned Composer phar via `COMPOSER_PHAR`; it installs the package into a clean Composer consumer project outside the repository, applies the installed artifact's schema, and runs the public-API workflow twice from clean consumer states.
 
 For full local parity with the CI gates (including the pinned Composer 2.11.3 phar and actionlint 1.7.7 checks), download the pinned tools as documented in [`docs/CI_VERIFICATION.md`](docs/CI_VERIFICATION.md) and run:
 
@@ -32,7 +33,7 @@ COMPOSER_PHAR=/path/to/composer-2.11.3.phar bash scripts/verify-local.sh
 
 - Cover behavior changes through the relevant public contract or service/repository entry point.
 - Maintain Unit coverage for domain validation, DTOs, schema contracts, and service/repository behavior.
-- PHPStan level max covers `src/` and `tests/`; do not add baselines or inline suppressions merely to make checks pass.
+- PHPStan level max covers `src/`, `tests/`, and `examples/`; do not add baselines or inline suppressions merely to make checks pass.
 - Changes to SQL, schema constraints, locking, ordering, or transactions require verification through the real MySQL Integration suite (`composer test:integration`; disposable MySQL `8.0.16`/`8.4` via `compose.integration.yaml` and `scripts/with-integration-db.sh`). Add Integration coverage with the change that introduces or alters such behavior.
 - Every maintained PHP example must pass syntax and static validation; runnable database examples require a fresh disposable MySQL database with `schema/currency.sql` installed.
 

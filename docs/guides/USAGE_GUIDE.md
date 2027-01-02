@@ -187,3 +187,5 @@ php examples/01-create-currency-and-content.php
 ```
 
 `CURRENCY_EXAMPLE_AUTOLOAD` may name another Composer autoloader; the default is `vendor/autoload.php` relative to the repository root. `scripts/with-integration-db.sh` owns the temporary Compose project lifecycle (`compose.integration.yaml`) for the smoke gate.
+
+For external-consumer verification, `scripts/verify-consumer.sh` (and `composer verify:consumer`) creates a clean Composer consumer project outside the Package root, installs `maatify/currency` as a dependency using its production autoload, applies the installed artifact's `schema/currency.sql`, and runs the documented public API workflow twice from clean states against disposable MySQL.

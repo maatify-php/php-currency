@@ -12,6 +12,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
+# Reusable libraries do not track composer.lock; emulate the clean CI checkout
+# before validating and resolving dependencies.
+rm -f "${REPO_ROOT}/composer.lock"
+
 COMPOSER_PHAR="${COMPOSER_PHAR:-}"
 EXPECTED_COMPOSER_SHA="04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
 
@@ -87,6 +91,7 @@ done
 [ "${COMPOSER_POLICY_ADVISORIES_BLOCK:-1}" != "0" ] || fail "COMPOSER_POLICY_ADVISORIES_BLOCK=0 is forbidden"
 [ "${COMPOSER_POLICY_MALWARE_BLOCK:-1}" != "0" ] || fail "COMPOSER_POLICY_MALWARE_BLOCK=0 is forbidden"
 composer_phar audit --no-interaction --abandoned=fail
+rm -f "${REPO_ROOT}/composer.lock"
 
 echo "==> Governance verification (governance parity)"
 bash scripts/verify-governance.sh

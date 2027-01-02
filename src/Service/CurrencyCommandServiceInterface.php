@@ -56,7 +56,7 @@ interface CurrencyCommandServiceInterface
      * Moves a currency to a new display-order position.
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
-     * @throws \InvalidArgumentException when newOrder < 1
+     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when newOrder < 1
      */
     public function reorder(int $id, int $newOrder): void;
 

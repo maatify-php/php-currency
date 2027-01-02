@@ -119,14 +119,12 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
 
     /**
      * @throws CurrencyNotFoundException
-     * @throws \InvalidArgumentException  when $newOrder < 1
+     * @throws CurrencyInvalidArgumentException  when $newOrder < 1
      */
     public function reorder(int $id, int $newOrder): void
     {
         if ($newOrder < 1) {
-            throw new \InvalidArgumentException(
-                sprintf('display_order must be >= 1, got %d.', $newOrder),
-            );
+            throw CurrencyInvalidArgumentException::invalidDisplayOrder($newOrder);
         }
 
         if (!$this->commandRepo->reorder($id, $newOrder)) {

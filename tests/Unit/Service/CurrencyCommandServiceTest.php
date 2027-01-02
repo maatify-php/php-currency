@@ -294,7 +294,7 @@ final class CurrencyCommandServiceTest extends TestCase
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(CurrencyInvalidArgumentException::class);
         try {
             $service->reorder(1, 0);
         } finally {

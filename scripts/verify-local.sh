@@ -69,7 +69,7 @@ composer_phar check-platform-reqs
 restore_composer_json
 
 echo "==> PHP syntax validation (§8)"
-find src tests scripts -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+find src tests scripts examples -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
 
 echo "==> PHPStan level max (§8)"
 vendor/bin/phpstan analyse --no-progress
@@ -79,6 +79,9 @@ vendor/bin/php-cs-fixer fix --dry-run --diff
 
 echo "==> PHPUnit complete maintained suite (§8)"
 vendor/bin/phpunit --display-all-issues --fail-on-all-issues
+
+echo "==> Example smoke verification on disposable MySQL (§8, §10.2)"
+bash scripts/with-integration-db.sh bash scripts/verify-examples.sh
 
 echo "==> Explicit whitespace verification (§8)"
 bash scripts/check-whitespace.sh

@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this package are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
+
+No version has been published to an external Composer distribution yet. The entries below describe the current unreleased implementation.
+
+## [Unreleased]
+
+### Added
+
+- Structural currency persistence (`maa_currency_currencies`): ISO 4217 code, symbol, minor units (`decimal_places` 0..4), activation, and display order.
+- Unified currency content persistence (`maa_currency_currency_contents`) keyed by `(currency_id, language_code)` with a nullable language code; `NULL` is the single unlocalized content identity and non-NULL is an exact language identity, with a null-safe generated identity uniqueness key.
+- Public service contracts: `CurrencyCommandServiceInterface`, `CurrencyQueryServiceInterface`, and `CurrencyManagementQueryServiceInterface`.
+- Typed management criteria (`CurrencyListCriteriaDTO`, `CurrencyContentListCriteriaDTO`) and pagination through `maatify/php-persistence` (`PdoPaginator`, `PageRequest`, `PageResultDTO`).
+- Consumer reads (`activeList`, `getById`, `getByCode`), dropdown reads (`CurrencyDropdownQueryInterface`), and decimal-places read (`CurrencyDecimalPlacesReaderInterface`).
+- Host-owned financial usage boundary (`CurrencyFinancialUsageCheckerInterface`) with fail-closed restricted changes.
+- Package-owned MySQL schema at `schema/currency.sql`, indexed by `schema/README.md`, plus database-free schema contract Unit tests.
+- Repository-owned schema integrity checks for content language codes, names, minor units, and internal currency/content referential links.
+- Pinned CI quality gates (`CI Gate` and `Governance Gate`): PHP 8.4/8.5/8.6 compatibility matrix, lowest-supported dependencies on PHP 8.4, fail-closed Composer audit, PHPStan level max over `src/` and `tests/`, PHP CS Fixer `@PER-CS3x0` dry-run, and workflow linting.
+
+### Changed
+
+- Adopted the Maatify Proprietary License with written authorization available free of charge through `support@maatify.dev`.
+- Canonicalized source placement to `Repository/` contracts and `Repository/Pdo/` implementations, with service contracts in `Service/`.
+- Removed the runtime dependency on `maatify/php-language-core`; language identity is Host-owned and the Package performs no implicit language fallback.
+- Updated the canonical Package Reference at `CURRENCY_PACKAGE_REFERENCE.md` and added the presentation files, Usage Guide, examples, and `llms.txt`.
+
+### Fixed
+
+- Content identity now distinguishes `NULL` language from every non-NULL language using a collation-equivalent generated identity digest.
+- Ordering creation and reorder operations delegate to `maatify/php-persistence`; the command repository returns `bool` for reorder and no longer relies on a local shifting implementation.
+
+### Security
+
+- Dependency policy is fail-closed in `composer.json` (`advisories`, `malware`, `abandoned`) and verified by CI with Composer 2.11.3.

@@ -10,6 +10,7 @@ $finder = Finder::create()
         __DIR__ . '/src',
         __DIR__ . '/scripts',
         __DIR__ . '/tests',
+        __DIR__ . '/examples',
     ])
     ->append([__FILE__])
     ->name('*.php');

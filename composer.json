@@ -52,7 +52,8 @@
     "format": "php-cs-fixer fix",
     "format:check": "php-cs-fixer fix --dry-run --diff",
     "test": "phpunit --display-all-issues --fail-on-all-issues",
-    "test:unit": "phpunit --testsuite unit --display-all-issues --fail-on-all-issues"
+    "test:unit": "phpunit --testsuite unit --display-all-issues --fail-on-all-issues",
+    "verify:examples": "bash scripts/with-integration-db.sh bash scripts/verify-examples.sh"
   },
   "config": {
     "optimize-autoloader": true,

@@ -1,0 +1,30 @@
+# Package-owned Integration infrastructure for maatify/currency.
+#
+# Single canonical definition used by scripts/with-integration-db.sh for
+# database-backed example smoke execution and future Integration tests.
+# It provisions only the real database the package persists to; the PHP runner
+# stays on the Host/CI PHP runtime. Nothing here is a consumer runtime dependency.
+#
+# - No fixed container_name: the orchestrator passes a unique Compose project.
+# - The port binds to loopback only, on a dynamic host port.
+# - Credentials are temporary and supplied per run by the orchestrator.
+# - The image is parameterized with a pinned default (never `latest`).
+services:
+  database:
+    image: ${CURRENCY_INTEGRATION_DB_IMAGE:-mysql:8.4}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${CURRENCY_INTEGRATION_DB_PASSWORD:?set by scripts/with-integration-db.sh}
+      MYSQL_DATABASE: currency_integration
+      MYSQL_USER: currency_it
+      MYSQL_PASSWORD: ${CURRENCY_INTEGRATION_DB_PASSWORD:?set by scripts/with-integration-db.sh}
+    ports:
+      - "127.0.0.1::3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping --host=127.0.0.1 --user=root --password="$$MYSQL_ROOT_PASSWORD" --silent
+      interval: 2s
+      timeout: 5s
+      retries: 60

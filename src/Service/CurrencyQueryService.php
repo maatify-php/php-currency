@@ -10,6 +10,7 @@ use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
+use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
@@ -58,18 +59,25 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface, Curre
         CurrencyContentListCriteriaDTO $criteria,
         PageRequest $pageRequest,
     ): PageResultDTO {
+        $this->assertPositiveId('currencyId', $currencyId);
+
         return $this->reader->paginateContentsForCurrency($currencyId, $criteria, $pageRequest);
     }
 
     /** {@inheritDoc} */
     public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO
     {
+        $this->assertPositiveId('currencyId', $currencyId);
+        $this->assertNullableLanguageCode($languageCode);
+
         return $this->reader->findContent($currencyId, $languageCode);
     }
 
     /** {@inheritDoc} */
     public function getContentById(int $contentId): ?CurrencyContentDTO
     {
+        $this->assertPositiveId('contentId', $contentId);
+
         return $this->reader->findContentById($contentId);
     }
 
@@ -80,12 +88,17 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface, Curre
     /** {@inheritDoc} */
     public function activeList(?string $languageCode = null): array
     {
+        $this->assertNullableLanguageCode($languageCode);
+
         return $this->reader->listActiveCurrencies($languageCode);
     }
 
     /** {@inheritDoc} */
     public function getById(int $id, ?string $languageCode = null): CurrencyDTO
     {
+        $this->assertPositiveId('id', $id);
+        $this->assertNullableLanguageCode($languageCode);
+
         $dto = $this->reader->findById($id, $languageCode);
         if ($dto === null) {
             throw CurrencyNotFoundException::withId($id);
@@ -97,6 +110,8 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface, Curre
     /** {@inheritDoc} */
     public function getByCode(string $code, ?string $languageCode = null): CurrencyDTO
     {
+        $this->assertNullableLanguageCode($languageCode);
+
         $dto = $this->reader->findByCode($code, $languageCode);
         if ($dto === null) {
             throw CurrencyNotFoundException::withCode($code);
@@ -112,24 +127,33 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface, Curre
     /** {@inheritDoc} */
     public function dropdownFindById(int $id, ?string $languageCode = null): ?CurrencyDropdownItemDTO
     {
+        $this->assertPositiveId('id', $id);
+        $this->assertNullableLanguageCode($languageCode);
+
         return $this->dropdownQuery->findById($id, $languageCode);
     }
 
     /** {@inheritDoc} */
     public function dropdownFindByCode(string $code, ?string $languageCode = null): ?CurrencyDropdownItemDTO
     {
+        $this->assertNullableLanguageCode($languageCode);
+
         return $this->dropdownQuery->findByCode($code, $languageCode);
     }
 
     /** {@inheritDoc} */
     public function dropdownListAll(?string $languageCode = null): CurrencyDropdownCollectionDTO
     {
+        $this->assertNullableLanguageCode($languageCode);
+
         return $this->dropdownQuery->listAllForDropdown($languageCode);
     }
 
     /** {@inheritDoc} */
     public function dropdownListActive(?string $languageCode = null): CurrencyDropdownCollectionDTO
     {
+        $this->assertNullableLanguageCode($languageCode);
+
         return $this->dropdownQuery->listActiveForDropdown($languageCode);
     }
 
@@ -141,5 +165,23 @@ final class CurrencyQueryService implements CurrencyQueryServiceInterface, Curre
     public function decimalPlacesForCode(string $code): ?int
     {
         return $this->decimalPlacesReader->decimalPlacesForCode($code);
+    }
+
+    // ------------------------------------------------------------------ //
+    //  Input validation
+    // ------------------------------------------------------------------ //
+
+    private function assertPositiveId(string $field, int $id): void
+    {
+        if ($id < 1) {
+            throw CurrencyInvalidArgumentException::invalidIdentifier($field, $id);
+        }
+    }
+
+    private function assertNullableLanguageCode(?string $languageCode): void
+    {
+        if ($languageCode !== null && trim($languageCode) === '') {
+            throw CurrencyInvalidArgumentException::emptyField('languageCode');
+        }
     }
 }

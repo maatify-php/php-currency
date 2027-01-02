@@ -6,7 +6,7 @@
  *
  * This file is copied into a clean Composer consumer project created outside
  * the Package root. It requires only the consumer project's own production
- * autoloader and imports only the documented public API of maatify/currency.
+ * autoloader and imports only the documented public API of maatify/php-currency.
  */
 
 declare(strict_types=1);
@@ -52,7 +52,7 @@ $serviceFile = $serviceClass->getFileName();
 if (!is_string($serviceFile)) {
     throw new RuntimeException('Installed service class must have a source file.');
 }
-$artifactSource = realpath(__DIR__ . '/vendor/maatify/currency/src');
+$artifactSource = realpath(__DIR__ . '/vendor/maatify/php-currency/src');
 if ($artifactSource === false) {
     throw new RuntimeException('Installed artifact src directory must exist in consumer vendor.');
 }
@@ -144,7 +144,7 @@ $splitSql = static function (string $sql): array {
 $pdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
 // Install the artifact-owned schema asset from the installed package over clean package state.
-$schemaPath = __DIR__ . '/vendor/maatify/currency/schema/currency.sql';
+$schemaPath = __DIR__ . '/vendor/maatify/php-currency/schema/currency.sql';
 $expect(is_file($schemaPath), 'Installed artifact must ship schema/currency.sql.');
 $pdo->exec('DROP TABLE IF EXISTS `maa_currency_currency_contents`');
 $pdo->exec('DROP TABLE IF EXISTS `maa_currency_currencies`');

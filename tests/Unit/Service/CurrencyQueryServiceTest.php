@@ -10,6 +10,7 @@ use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
+use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
@@ -119,6 +120,47 @@ final class CurrencyQueryServiceTest extends TestCase
 
         self::assertSame($content, $service->findContent(7, 'ar'));
         self::assertSame($content, $service->getContentById(4));
+    }
+
+    #[Test]
+    public function invalid_ids_and_blank_language_codes_are_rejected_before_delegation(): void
+    {
+        $reader = self::createMock(CurrencyQueryReaderInterface::class);
+        $reader->expects(self::never())->method('findById');
+        $reader->expects(self::never())->method('findContent');
+        $reader->expects(self::never())->method('findContentById');
+        $reader->expects(self::never())->method('paginateContentsForCurrency');
+        $reader->expects(self::never())->method('listActiveCurrencies');
+
+        $dropdown = self::createMock(CurrencyDropdownQueryInterface::class);
+        $dropdown->expects(self::never())->method('findById');
+        $dropdown->expects(self::never())->method('listAllForDropdown');
+
+        $service = new CurrencyQueryService(
+            $reader,
+            $dropdown,
+            self::createStub(CurrencyDecimalPlacesReaderInterface::class),
+        );
+
+        $operations = [
+            fn() => $service->getById(0, 'en'),
+            fn() => $service->getById(1, '   '),
+            fn() => $service->activeList(''),
+            fn() => $service->findContent(0, 'en'),
+            fn() => $service->findContent(1, ' '),
+            fn() => $service->getContentById(0),
+            fn() => $service->paginateContents(0, new CurrencyContentListCriteriaDTO(), new PageRequest()),
+            fn() => $service->dropdownFindById(0, 'en'),
+            fn() => $service->dropdownListAll('   '),
+        ];
+
+        foreach ($operations as $operation) {
+            try {
+                $operation();
+                self::fail('Invalid query input must raise CurrencyInvalidArgumentException.');
+            } catch (CurrencyInvalidArgumentException) {
+            }
+        }
     }
 
     #[Test]

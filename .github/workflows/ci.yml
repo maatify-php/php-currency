@@ -67,7 +67,9 @@ jobs:
           git checkout -- composer.json
 
       - name: PHP syntax validation (§8)
-        run: find src tests scripts examples -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+        run: |
+          find src tests scripts examples -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+          php -l .php-cs-fixer.php > /dev/null
 
       - name: PHPStan level max (§8)
         run: vendor/bin/phpstan analyse --no-progress

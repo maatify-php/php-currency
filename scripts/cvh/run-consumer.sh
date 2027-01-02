@@ -38,11 +38,11 @@ if (!is_string($dir) || !is_string($artifact)) {
     exit(1);
 }
 $manifest = [
-    "name" => "maatify/currency-consumer-harness",
-    "description" => "Disposable external consumer root for maatify/currency CVH",
+    "name" => "maatify/php-currency-consumer-harness",
+    "description" => "Disposable external consumer root for maatify/php-currency CVH",
     "type" => "project",
     "require" => [
-        "maatify/currency" => "*@dev",
+        "maatify/php-currency" => "*@dev",
     ],
     "repositories" => [
         [
@@ -68,7 +68,7 @@ file_put_contents(
 
 cp "${root}/tests/Consumer/consumer-workflow.php" "${consumer_dir}/consumer-workflow.php"
 
-echo "==> Resolving and installing maatify/currency into clean consumer root"
+echo "==> Resolving and installing maatify/php-currency into clean consumer root"
 (
     cd "${consumer_dir}"
     COMPOSER_HOME="${consumer_dir}/.composer-home" \
@@ -77,7 +77,7 @@ echo "==> Resolving and installing maatify/currency into clean consumer root"
 )
 
 [ -f "${consumer_dir}/vendor/autoload.php" ] || fail "Composer production autoloader was not generated"
-[ -f "${consumer_dir}/vendor/maatify/currency/schema/currency.sql" ] || fail "Installed artifact is missing schema/currency.sql"
+[ -f "${consumer_dir}/vendor/maatify/php-currency/schema/currency.sql" ] || fail "Installed artifact is missing schema/currency.sql"
 
 echo "==> Running external consumer workflow against installed artifact"
 CURRENCY_CONSUMER_DB_DSN="${CURRENCY_INTEGRATION_DB_DSN}" \

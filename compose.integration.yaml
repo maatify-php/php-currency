@@ -1,4 +1,4 @@
-# Package-owned Integration infrastructure for maatify/currency.
+# Package-owned Integration infrastructure for maatify/php-currency.
 #
 # Single canonical definition used by scripts/with-integration-db.sh for
 # database-backed example smoke execution, Integration tests, and the

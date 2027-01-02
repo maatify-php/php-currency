@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Canonical disposable database orchestration for maatify/currency.
+# Canonical disposable database orchestration for maatify/php-currency.
 #
 #   scripts/with-integration-db.sh <command> [args...]
 #

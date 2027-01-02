@@ -1,5 +1,5 @@
 {
-  "name": "maatify/currency",
+  "name": "maatify/php-currency",
   "description": "ISO 4217 currency management with direct PDO repositories",
   "keywords": [
     "currency",

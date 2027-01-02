@@ -1,5 +1,5 @@
 /* ==========================================================
- * maatify/currency — canonical schema
+ * maatify/php-currency — canonical schema
  * ----------------------------------------------------------
  * Tables (prefix `maa_currency_`, Package Building §6):
  *   1) maa_currency_currencies

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyDropdownQuery;
 use PDO;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -164,7 +166,7 @@ final class PdoCurrencyDropdownQueryTest extends TestCase
     }
 
     #[Test]
-    public function listActiveForDropdown_maps_valid_rows_skips_invalid_rows_and_uses_active_ordering_sql(): void
+    public function listActiveForDropdown_maps_all_rows_without_trimming_and_uses_active_ordering_sql(): void
     {
         $capturedSql = '';
         $stmt = self::createStub(PDOStatement::class);
@@ -173,7 +175,7 @@ final class PdoCurrencyDropdownQueryTest extends TestCase
         $stmt->method('fetchAll')->willReturn([
             [
                 'id' => '1',
-                'name' => 'US Dollar',
+                'name' => ' US Dollar ',
                 'content_language_code' => 'en',
                 'code' => 'USD',
                 'symbol' => '$',
@@ -187,22 +189,7 @@ final class PdoCurrencyDropdownQueryTest extends TestCase
                 'code' => 'EUR',
                 'symbol' => '€',
                 'decimal_places' => null,
-                'is_active' => '1',
-            ],
-            ['id' => null, 'name' => 'Invalid id', 'code' => 'BAD', 'symbol' => 'X', 'is_active' => '1'],
-            ['id' => '3', 'name' => ['bad'], 'code' => 'BAD', 'symbol' => 'X', 'is_active' => '1'],
-            ['id' => '4', 'name' => 'Bad code', 'code' => '   ', 'symbol' => 'X', 'is_active' => '1'],
-            ['id' => '5', 'name' => 'Bad symbol', 'code' => 'BAD', 'symbol' => null, 'is_active' => '1'],
-            ['id' => '6', 'name' => 'Bad active', 'code' => 'BAD', 'symbol' => 'X', 'is_active' => null],
-            ['id' => '7', 'name' => 'Bad language', 'code' => 'BAD', 'symbol' => 'X', 'is_active' => '1', 'content_language_code' => 42],
-            [
-                'id' => '8',
-                'name' => 'Pound',
-                'content_language_code' => null,
-                'code' => 'GBP',
-                'symbol' => '£',
-                'decimal_places' => [],
-                'is_active' => '1',
+                'is_active' => 0,
             ],
         ]);
 
@@ -221,12 +208,65 @@ final class PdoCurrencyDropdownQueryTest extends TestCase
             'WHERE c.`is_active` = 1 ORDER BY c.`display_order` ASC, c.`id` ASC',
             $capturedSql,
         );
-        self::assertFalse($collection->isEmpty());
-        self::assertCount(3, $collection->items);
-        self::assertSame(['USD', 'EUR', 'GBP'], array_map(static fn($item): string => $item->code, $collection->items));
-        self::assertSame('US Dollar', $collection->items[0]->name);
+        self::assertCount(2, $collection->items);
+        self::assertSame(['USD', 'EUR'], array_map(static fn($item): string => $item->code, $collection->items));
+        self::assertSame(' US Dollar ', $collection->items[0]->name);
+        self::assertSame(2, $collection->items[0]->decimalPlaces);
         self::assertNull($collection->items[1]->name);
-        self::assertNull($collection->items[2]->decimalPlaces);
+        self::assertNull($collection->items[1]->decimalPlaces);
+        self::assertSame(0, $collection->items[1]->isActive);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function malformedRows(): iterable
+    {
+        $valid = [
+            'id' => '1',
+            'name' => 'US Dollar',
+            'content_language_code' => 'en',
+            'code' => 'USD',
+            'symbol' => '$',
+            'decimal_places' => '2',
+            'is_active' => '1',
+        ];
+
+        yield 'missing id' => [array_merge($valid, ['id' => null])];
+        yield 'zero id' => [array_merge($valid, ['id' => '0'])];
+        yield 'negative id' => [array_merge($valid, ['id' => '-1'])];
+        yield 'decimal id' => [array_merge($valid, ['id' => '1.5'])];
+        yield 'array name' => [array_merge($valid, ['name' => ['bad']])];
+        yield 'blank name' => [array_merge($valid, ['name' => '   '])];
+        yield 'blank code' => [array_merge($valid, ['code' => '   '])];
+        yield 'malformed code' => [array_merge($valid, ['code' => 'US'])];
+        yield 'null symbol' => [array_merge($valid, ['symbol' => null])];
+        yield 'null active' => [array_merge($valid, ['is_active' => null])];
+        yield 'two active' => [array_merge($valid, ['is_active' => '2'])];
+        yield 'boolean active' => [array_merge($valid, ['is_active' => true])];
+        yield 'non-string language' => [array_merge($valid, ['content_language_code' => 42])];
+        yield 'array decimal places' => [array_merge($valid, ['decimal_places' => []])];
+        yield 'negative decimal places' => [array_merge($valid, ['decimal_places' => '-1'])];
+        yield 'out-of-range decimal places' => [array_merge($valid, ['decimal_places' => '5'])];
+        yield 'decimal decimal places' => [array_merge($valid, ['decimal_places' => '2.5'])];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    #[Test]
+    #[DataProvider('malformedRows')]
+    public function listActiveForDropdown_throws_hydration_failure_for_malformed_rows(array $row): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('bindValue')->willReturn(true);
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('fetchAll')->willReturn([$row]);
+
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+
+        $this->expectException(CurrencyHydrationException::class);
+
+        (new PdoCurrencyDropdownQuery($pdo))->listActiveForDropdown('en');
     }
 
     #[Test]

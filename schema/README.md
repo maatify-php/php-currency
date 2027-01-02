@@ -1,7 +1,7 @@
 # Currency schema
 
 This directory holds the package-owned SQL persistence contract for
-`maatify/currency`. The root [Package Reference](../CURRENCY_PACKAGE_REFERENCE.md)
+`maatify/php-currency`. The root [Package Reference](../CURRENCY_PACKAGE_REFERENCE.md)
 owns the stable public package contract; this file indexes and explains the SQL
 asset.
 

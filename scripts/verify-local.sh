@@ -70,6 +70,7 @@ restore_composer_json
 
 echo "==> PHP syntax validation (§8)"
 find src tests scripts examples -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+php -l .php-cs-fixer.php > /dev/null
 
 echo "==> PHPStan level max (§8)"
 vendor/bin/phpstan analyse --no-progress

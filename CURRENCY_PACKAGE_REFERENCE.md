@@ -1,11 +1,11 @@
 # Maatify Currency Package Reference
 
-> **Package:** `maatify/currency`
+> **Package:** `maatify/php-currency`
 > **Namespace:** `Maatify\Currency`
 > **PHP:** `^8.4` (technical minimum `8.4.0`)
 > **Dependencies:** `ext-pdo`, `ext-pdo_mysql`, `maatify/exceptions`, `maatify/php-persistence`
 
-This is the canonical package reference for `maatify/currency`. It owns the
+This is the canonical package reference for `maatify/php-currency`. It owns the
 stable public runtime contract, behavioral guarantees, public API inventory, and
 package boundaries. Composer metadata is owned by `composer.json`; SQL details
 are owned by [`schema/currency.sql`](schema/currency.sql) and indexed by
@@ -91,7 +91,7 @@ src/
 │                  └── CurrencyFinancialUsageCheckerInterface
 ├── Criteria/      2 typed management criteria DTOs
 ├── DTO/           4 read-model DTOs
-├── Exception/     7 exceptions + CurrencyExceptionInterface marker
+├── Exception/     8 exceptions + CurrencyExceptionInterface marker
 ├── Repository/    5 contracts + Pdo/ 4 implementations
 └── Service/       3 service contracts + 2 service implementations
 ```
@@ -234,6 +234,17 @@ $collection->getIterator() // ArrayIterator<int, CurrencyDropdownItemDTO>
 $collection->jsonSerialize() // list<array{...item shape...}>
 ```
 
+**Stored-row hydration:** `CurrencyDTO::fromRow()`, `CurrencyContentDTO::fromRow()`,
+and the dropdown repository validate every stored value instead of casting
+`mixed` directly. Integers accept only an `int` or canonical ASCII decimal text
+(no floats, booleans, signs, whitespace, decimal notation, or leading zeroes);
+`id`/`currency_id` must be `1..4294967295`, `display_order` must be
+`0..4294967295`, `decimal_places` must be `null` or `0..4`, and `is_active`
+must be `0`, `1`, `'0'`, or `'1'`. Codes must be three ASCII letters; required
+text fields must be non-blank strings; timestamps are preserved as stored
+strings. A malformed stored row raises `CurrencyHydrationException`; rows are
+never silently skipped, coerced, truncated, or defaulted.
+
 ### 4.5 Management criteria DTOs
 
 **`Criteria\CurrencyListCriteriaDTO`** (all optional):
@@ -255,7 +266,11 @@ name:         ?string // contains match on content name
 search:       ?string // matches content name or language_code fragment
 ```
 
-Both implement `\JsonSerializable` with snake_case keys.
+Both implement `\JsonSerializable` with snake_case keys. Their constructors
+validate supplied filters before any persistence call: non-null text filters
+must not be blank, `CurrencyListCriteriaDTO::$code` must be a three-letter ASCII
+ISO 4217 code, and `CurrencyListCriteriaDTO::$id` must be positive; invalid
+filters raise `CurrencyInvalidArgumentException`.
 
 ---
 
@@ -365,6 +380,12 @@ getContentById(int $contentId): ?CurrencyContentDTO
 // Content lookup by its own row identity; null when absent.
 ```
 
+`paginateContents()` and `findContent()` require a positive `currencyId`;
+`getContentById()` requires a positive `contentId`; a non-null `languageCode`
+must not be blank. Invalid inputs raise `CurrencyInvalidArgumentException`
+before any persistence call. Stored-row hydration failures raise
+`CurrencyHydrationException`.
+
 `PageResultDTO` provides the canonical pagination result:
 
 ```php
@@ -408,6 +429,13 @@ getByCode(string $code, ?string $languageCode = null): CurrencyDTO
 // $code is matched after strtoupper(trim()).
 ```
 
+`getById()`, `dropdownFindById()`, and other query methods that take a currency
+or content identifier require a positive integer; every non-null
+`languageCode` must not be blank. Invalid inputs raise
+`CurrencyInvalidArgumentException` before any persistence call. Malformed
+stored rows raise `CurrencyHydrationException` instead of returning partial
+data.
+
 ### 8.2 Dropdown reads
 
 ```php
@@ -442,12 +470,17 @@ decimalPlacesForCode(string $code): ?int
 ```php
 create(CreateCurrencyCommand $command): CurrencyDTO
 // throws CurrencyCodeAlreadyExistsException
+// throws CurrencyNotFoundException when the created row cannot be read back
 // throws CurrencyPersistenceException when PDO storage fails
 // Input contract (including decimalPlaces 0..4) is validated by CreateCurrencyCommand.
 ```
 
 - Structural row only; the name/content row is created separately with
   `createContent()`.
+- The repository `create()` returns the verified generated integer identity
+  (`1..4294967295`); the service reads the persisted row back through the query
+  reader and returns that DTO. A failed insert, invalid `lastInsertId()`, or
+  unreadable created row cannot produce a successful result.
 - `code` is normalized to uppercase before persistence.
 - `display_order` is assigned by `maatify/php-persistence` Ordering API through
   `getNextPositionForUpdate()` inside `PdoTransactionRunner` (the write and
@@ -475,9 +508,29 @@ update(UpdateCurrencyCommand $command): CurrencyDTO
   repository does), the service runs the read/check/update inside
   `withLockedCurrency()` (`SELECT ... FOR UPDATE` inside a persistence
   transaction). Otherwise it uses an unlocked existence pre-check.
+- Repository `update()` returns a changed-state `bool`: `true` when a row
+  changed, `false` when no row changed (missing target or identical stored
+  values). The service never treats that `false` as proof of target absence;
+  it reads the persisted row back (and the locked scope or read-back proves
+  presence), returning the updated `CurrencyDTO`.
 - Names are not part of the structural update; use content commands.
 
-### 9.3 Protection after financial use
+### 9.3 Update status
+
+```php
+updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
+// throws CurrencyNotFoundException
+// throws CurrencyPersistenceException when PDO storage fails
+// Input contract (positive id) is validated by UpdateCurrencyStatusCommand.
+```
+
+- Uses the same locked currency scope as `update()` when available, otherwise
+  an existence pre-check.
+- Repository `updateStatus()` returns a changed-state `bool`; the service reads
+  the persisted row back and returns the updated `CurrencyDTO`. An unchanged
+  status update still succeeds and returns the current row.
+
+### 9.4 Protection after financial use
 
 `maa_currency_currencies.decimal_places` is the single source of truth for a
 currency's decimal places. `NULL` means "not configured yet" (no default).
@@ -491,12 +544,12 @@ currency's decimal places. `NULL` means "not configured yet" (no default).
   string $currencyCode): bool`. **When no checker is bound, every restricted
   change is refused (fail closed).** A throwing checker aborts the change.
 
-### 9.4 Reorder
+### 9.5 Reorder
 
 ```php
 reorder(int $id, int $newOrder): void
 // throws CurrencyNotFoundException
-// throws CurrencyInvalidArgumentException when newOrder < 1
+// throws CurrencyInvalidArgumentException when id < 1 or newOrder < 1
 // throws CurrencyPersistenceException when PDO storage fails
 ```
 
@@ -511,13 +564,14 @@ reorder(int $id, int $newOrder): void
   `CurrencyPersistenceException::orderingMoveNotApplied` for the latter). The
   service converts `false` to `CurrencyNotFoundException`.
 
-### 9.5 Content create, update, delete
+### 9.6 Content create, update, delete
 
 ```php
 createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
 // throws CurrencyNotFoundException when the currency does not exist
 // throws CurrencyContentAlreadyExistsException for a duplicate exact identity
 //        (currency_id, language_code); NULL is the unlocalized identity
+// throws CurrencyContentNotFoundException when the created row cannot be read back
 // throws CurrencyPersistenceException when PDO storage fails
 
 updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
@@ -530,6 +584,13 @@ deleteContent(DeleteCurrencyContentCommand $command): void
 // throws CurrencyPersistenceException when PDO storage fails
 // Hard-deletes the content row; no fallback row is created or promoted.
 ```
+
+- Repository `createContent()` returns the verified generated integer identity;
+  the service reads the persisted row back and returns that DTO.
+- Repository `updateContent()` and `deleteContent()` return documented boolean
+  outcomes (changed-state and deleted-row respectively). The service establishes
+  existence separately and reads content back; a missing target raises
+  `CurrencyContentNotFoundException`.
 
 The Host owns semantic language-code validation; the Package performs only
 syntactic/storage validation through the schema constraints.
@@ -569,10 +630,18 @@ Optional persistence capability implemented by
 
 ## 11. Repository contracts
 
-- **`CurrencyCommandRepositoryInterface`** — structural currency writes
-  (`create`, `update`, `updateStatus`, `reorder` returning `bool` with the
-  documented missing-target semantics) and content writes (`createContent`,
-  `updateContent`, `deleteContent`).
+- **`CurrencyCommandRepositoryInterface`** — structural currency writes and
+  content writes with these return contracts:
+
+  | Operation | Return | Documented semantics |
+  |---|---|---|
+  | `create(CreateCurrencyCommand)` | `int` | Verified generated currency identity (`1..4294967295`); `lastInsertId()` validated and persisted row verified before success |
+  | `update(UpdateCurrencyCommand)` | `bool` | Changed-state: `true` when the UPDATE changed a row; `false` when no row changed (missing or identical values). `false` is not target-absence proof |
+  | `updateStatus(UpdateCurrencyStatusCommand)` | `bool` | Changed-state, same semantics as `update()` |
+  | `reorder(int $id, int $newOrder)` | `bool` | `true` when moved or already at requested/clamped position; `false` only when the target is proven missing in the ordering scope |
+  | `createContent(CreateCurrencyContentCommand)` | `int` | Verified generated content identity (`1..4294967295`); `lastInsertId()` validated and persisted row verified before success |
+  | `updateContent(UpdateCurrencyContentCommand)` | `bool` | Changed-state: `true` changed, `false` no row changed (missing or identical values) |
+  | `deleteContent(DeleteCurrencyContentCommand)` | `bool` | `true` when the DELETE removed one row; `false` when no row matched |
 - **`CurrencyQueryReaderInterface`** — consumer lookups
   (`listActiveCurrencies`, `findById`, `findByCode`), exact content lookups
   (`findContent`, `findContentById`), management pagination
@@ -604,9 +673,10 @@ extend `maatify/exceptions` families.
 | `CurrencyContentNotFoundException` | NotFound | 404 | Content row not found by content id |
 | `CurrencyCodeAlreadyExistsException` | Conflict | 409 | Duplicate ISO 4217 code on create/update (MySQL `errorInfo` SQLSTATE `23000`, driver code `1062`) |
 | `CurrencyContentAlreadyExistsException` | Conflict | 409 | Content already exists for the exact `(currency_id, language_code)` identity (MySQL `errorInfo` SQLSTATE `23000`, driver code `1062`) |
-| `CurrencyInvalidArgumentException` | Validation | 400 | Blank required command field; non-positive Host ID; invalid three-letter code; `decimalPlaces` outside `0..4`; `newOrder < 1`; unexpected DTO row value type |
+| `CurrencyInvalidArgumentException` | Validation | 400 | Blank required command/criteria/query field; non-positive Host ID; invalid three-letter code; `decimalPlaces` outside `0..4`; `newOrder < 1`; invalid criteria filter |
 | `CurrencyPrecisionLockedException` | Validation | 400 | `code` or an already configured `decimal_places` changed on a financially used currency, or no usage checker bound |
-| `CurrencyPersistenceException` | System | 500 | PDO prepare/execution/fetch failure (original `PDOException` preserved as `previous`) or an ordering move not applied to an existing target |
+| `CurrencyPersistenceException` | System | 500 | PDO prepare/execution/fetch failure (original `PDOException` preserved as `previous`); invalid generated identity after INSERT; or an ordering move not applied to an existing target |
+| `CurrencyHydrationException` | System | 500 | Missing, mistyped, or out-of-range stored row value while hydrating a DTO or scalar read; malformed rows are never silently skipped or cast |
 
 ```php
 try {
@@ -662,6 +732,11 @@ try {
 5. **Schema is package-owned and canonical.** Only two prefixed tables exist in
    [`schema/currency.sql`](schema/currency.sql), with documented policies and
    column comments; see [`schema/README.md`](schema/README.md).
+6. **Repository results and hydration are explicit.** Command repository
+   `create()`/`createContent()` return verified generated integer identities;
+   mutation methods return documented changed-state/deleted/missing-target
+   booleans; malformed stored rows fail with `CurrencyHydrationException`
+   rather than coercing or disappearing silently.
 
 ### Concurrency and transaction boundaries
 
@@ -706,7 +781,7 @@ try {
 - Consumer Verification Harness: `tests/Consumer/consumer-workflow.php` executed
   through `scripts/verify-consumer.sh` (`composer verify:consumer`, requiring
   Docker and `COMPOSER_PHAR`); creates a clean Composer consumer root outside
-  the Package root, installs `maatify/currency` as a dependency with production
+  the Package root, installs `maatify/php-currency` as a dependency with production
   autoload, applies the installed artifact's `schema/currency.sql`, and runs
   the documented public API workflow twice against fresh disposable MySQL.
 - Code style: `.php-cs-fixer.php` (`@PER-CS3x0`, non-risky) with

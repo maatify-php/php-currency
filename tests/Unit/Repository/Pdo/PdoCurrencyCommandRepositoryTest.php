@@ -9,6 +9,7 @@ use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
+use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
@@ -19,6 +20,7 @@ use PDO;
 use PDOException;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -177,22 +179,64 @@ final class PdoCurrencyCommandRepositoryTest extends TestCase
     }
 
     #[Test]
-    public function updateContent_throws_not_found_when_the_row_disappears_after_update(): void
+    public function updateContent_returns_false_when_no_row_matched(): void
     {
         $stmt = self::createStub(PDOStatement::class);
         $stmt->method('execute')->willReturn(true);
+        $stmt->method('rowCount')->willReturn(0);
         $pdo = self::createStub(PDO::class);
         $pdo->method('prepare')->willReturn($stmt);
         $reader = self::createStub(CurrencyQueryReaderInterface::class);
-        $reader->method('findContentById')->willReturn(null);
         $repository = new PdoCurrencyCommandRepository($pdo, $reader);
 
-        try {
-            $repository->updateContent(new UpdateCurrencyContentCommand(5, 'Name'));
-            self::fail('A missing read-back row must raise CurrencyContentNotFoundException.');
-        } catch (CurrencyContentNotFoundException $e) {
-            self::assertStringContainsString('5', $e->getMessage());
-        }
+        self::assertFalse($repository->updateContent(new UpdateCurrencyContentCommand(5, 'Name')));
+    }
+
+    #[Test]
+    public function update_updateStatus_updateContent_and_deleteContent_report_changed_state(): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('rowCount')->willReturn(1);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $repository = new PdoCurrencyCommandRepository($pdo, self::createStub(CurrencyQueryReaderInterface::class));
+
+        self::assertTrue($repository->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 2)));
+        self::assertTrue($repository->updateStatus(new UpdateCurrencyStatusCommand(1, false)));
+        self::assertTrue($repository->updateContent(new UpdateCurrencyContentCommand(5, 'Name')));
+        self::assertTrue($repository->deleteContent(new DeleteCurrencyContentCommand(5)));
+    }
+
+    #[Test]
+    public function deleteContent_returns_false_when_no_row_matched(): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('rowCount')->willReturn(0);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $repository = new PdoCurrencyCommandRepository($pdo, self::createStub(CurrencyQueryReaderInterface::class));
+
+        self::assertFalse($repository->deleteContent(new DeleteCurrencyContentCommand(5)));
+    }
+
+    #[Test]
+    public function createContent_returns_the_verified_generated_identity(): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('bindValue')->willReturn(true);
+        $stmt->method('execute')->willReturn(true);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $pdo->method('lastInsertId')->willReturn('5');
+        $reader = self::createStub(CurrencyQueryReaderInterface::class);
+        $reader->method('findContentById')->willReturn(
+            new CurrencyContentDTO(5, 1, null, 'Name', '2026-01-01 00:00:00', null),
+        );
+        $repository = new PdoCurrencyCommandRepository($pdo, $reader);
+
+        self::assertSame(5, $repository->createContent(new CreateCurrencyContentCommand(1, null, 'Name')));
     }
 
     #[Test]
@@ -214,5 +258,38 @@ final class PdoCurrencyCommandRepositoryTest extends TestCase
         } catch (CurrencyContentNotFoundException $e) {
             self::assertStringContainsString('5', $e->getMessage());
         }
+    }
+
+    /** @return iterable<string, array{string|false}> */
+    public static function invalidInsertIds(): iterable
+    {
+        yield 'false' => [false];
+        yield 'empty string' => [''];
+        yield 'zero' => ['0'];
+        yield 'negative' => ['-1'];
+        yield 'leading zero' => ['05'];
+        yield 'non-numeric' => ['abc'];
+        yield 'decimal' => ['5.0'];
+        yield 'above unsigned int' => ['4294967296'];
+    }
+
+    #[Test]
+    #[DataProvider('invalidInsertIds')]
+    public function createContent_rejects_invalid_generated_identity(string|false $rawInsertId): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('bindValue')->willReturn(true);
+        $stmt->method('execute')->willReturn(true);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $pdo->method('lastInsertId')->willReturn($rawInsertId);
+        $reader = self::createStub(CurrencyQueryReaderInterface::class);
+        $reader->method('findContentById')->willReturn(null);
+        $repository = new PdoCurrencyCommandRepository($pdo, $reader);
+
+        $this->expectException(CurrencyPersistenceException::class);
+        $this->expectExceptionMessage('identity');
+
+        $repository->createContent(new CreateCurrencyContentCommand(1, null, 'Name'));
     }
 }

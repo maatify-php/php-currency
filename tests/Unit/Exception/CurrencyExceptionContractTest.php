@@ -8,6 +8,7 @@ use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyExceptionInterface;
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
@@ -25,6 +26,7 @@ use ReflectionClass;
 #[CoversClass(CurrencyContentAlreadyExistsException::class)]
 #[CoversClass(CurrencyContentNotFoundException::class)]
 #[CoversClass(CurrencyExceptionInterface::class)]
+#[CoversClass(CurrencyHydrationException::class)]
 #[CoversClass(CurrencyInvalidArgumentException::class)]
 #[CoversClass(CurrencyNotFoundException::class)]
 #[CoversClass(CurrencyPersistenceException::class)]
@@ -50,12 +52,13 @@ final class CurrencyExceptionContractTest extends TestCase
             'empty field' => [CurrencyInvalidArgumentException::emptyField('name'), 400, ErrorCategoryEnum::VALIDATION, ErrorCodeEnum::INVALID_ARGUMENT],
             'invalid identifier' => [CurrencyInvalidArgumentException::invalidIdentifier('id', 0), 400, ErrorCategoryEnum::VALIDATION, ErrorCodeEnum::INVALID_ARGUMENT],
             'invalid code' => [CurrencyInvalidArgumentException::invalidCode('US1'), 400, ErrorCategoryEnum::VALIDATION, ErrorCodeEnum::INVALID_ARGUMENT],
-            'unexpected dto type' => [CurrencyInvalidArgumentException::unexpectedType('id', []), 400, ErrorCategoryEnum::VALIDATION, ErrorCodeEnum::INVALID_ARGUMENT],
             'precision code lock' => [CurrencyPrecisionLockedException::codeChange('USD'), 400, ErrorCategoryEnum::VALIDATION, ErrorCodeEnum::INVALID_ARGUMENT],
             'precision decimal lock' => [CurrencyPrecisionLockedException::decimalPlacesChange('USD', 2, 3), 400, ErrorCategoryEnum::VALIDATION, ErrorCodeEnum::INVALID_ARGUMENT],
+            'hydration failure' => [CurrencyHydrationException::invalidField('display_order'), 500, ErrorCategoryEnum::SYSTEM, ErrorCodeEnum::MAATIFY_ERROR],
             'persistence prepare' => [CurrencyPersistenceException::prepareFailed('SELECT 1'), 500, ErrorCategoryEnum::SYSTEM, ErrorCodeEnum::DATABASE_CONNECTION_FAILED],
             'persistence driver' => [CurrencyPersistenceException::fromPdoException($driverFailure), 500, ErrorCategoryEnum::SYSTEM, ErrorCodeEnum::DATABASE_CONNECTION_FAILED],
             'persistence ordering' => [CurrencyPersistenceException::orderingMoveNotApplied(7), 500, ErrorCategoryEnum::SYSTEM, ErrorCodeEnum::DATABASE_CONNECTION_FAILED],
+            'persistence invalid created identity' => [CurrencyPersistenceException::invalidCreatedIdentity(), 500, ErrorCategoryEnum::SYSTEM, ErrorCodeEnum::DATABASE_CONNECTION_FAILED],
         ];
 
         foreach ($cases as $label => [$exception, $status, $category, $code]) {

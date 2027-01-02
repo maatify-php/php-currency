@@ -41,6 +41,7 @@ interface CurrencyManagementQueryServiceInterface
      * Pages the stored content rows of one currency matching the typed criteria.
      *
      * @return PageResultDTO<CurrencyContentDTO>
+     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when currencyId < 1
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function paginateContents(
@@ -54,6 +55,7 @@ interface CurrencyManagementQueryServiceInterface
      * when absent. A null language code is the unlocalized identity. No
      * implicit fallback is performed.
      *
+     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when currencyId < 1 or languageCode is blank
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function findContent(int $currencyId, ?string $languageCode): ?CurrencyContentDTO;
@@ -61,6 +63,7 @@ interface CurrencyManagementQueryServiceInterface
     /**
      * Returns one content row by its own identity, or null when absent.
      *
+     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when contentId < 1
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function getContentById(int $contentId): ?CurrencyContentDTO;

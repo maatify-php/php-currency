@@ -53,6 +53,7 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
 
     /**
      * @throws CurrencyCodeAlreadyExistsException
+     * @throws CurrencyNotFoundException         when the created row cannot be read back
      * @throws CurrencyPersistenceException      when persistence fails, including exhausted concurrent deadlock replay
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO
@@ -60,12 +61,14 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         $code = strtoupper($command->code);
         $this->assertCodeIsUnique($code, excludeId: null);
 
-        return $this->commandRepo->create(new CreateCurrencyCommand(
+        $currencyId = $this->commandRepo->create(new CreateCurrencyCommand(
             code: $code,
             symbol: $command->symbol,
             decimalPlaces: $command->decimalPlaces,
             isActive: $command->isActive,
         ));
+
+        return $this->readCurrencyOrFail($currencyId);
     }
 
     /**
@@ -99,13 +102,17 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         $this->assertCodeIsUnique($code, excludeId: $command->id);
         $this->assertRestrictedChangesAllowed($existing, $code, $command->decimalPlaces);
 
-        return $this->commandRepo->update(new UpdateCurrencyCommand(
+        // Repository false is a changed-state outcome (unchanged or missing);
+        // existence is established by the locked read above or the read-back below.
+        $this->commandRepo->update(new UpdateCurrencyCommand(
             id: $command->id,
             code: $code,
             symbol: $command->symbol,
             isActive: $command->isActive,
             decimalPlaces: $command->decimalPlaces,
         ));
+
+        return $this->readCurrencyOrFail($command->id);
     }
 
     /**
@@ -117,21 +124,29 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         if ($this->commandRepo instanceof CurrencyWriteScopeInterface) {
             return $this->commandRepo->withLockedCurrency(
                 $command->id,
-                fn(): CurrencyDTO => $this->commandRepo->updateStatus($command),
+                function () use ($command): CurrencyDTO {
+                    $this->commandRepo->updateStatus($command);
+
+                    return $this->readCurrencyOrFail($command->id);
+                },
             );
         }
         $this->assertExists($command->id);
+        $this->commandRepo->updateStatus($command);
 
-        return $this->commandRepo->updateStatus($command);
+        return $this->readCurrencyOrFail($command->id);
     }
 
     /**
      * @throws CurrencyNotFoundException
-     * @throws CurrencyInvalidArgumentException  when $newOrder < 1
+     * @throws CurrencyInvalidArgumentException  when $id < 1 or $newOrder < 1
      * @throws CurrencyPersistenceException      when PDO storage fails
      */
     public function reorder(int $id, int $newOrder): void
     {
+        if ($id < 1) {
+            throw CurrencyInvalidArgumentException::invalidIdentifier('id', $id);
+        }
         if ($newOrder < 1) {
             throw CurrencyInvalidArgumentException::invalidDisplayOrder($newOrder);
         }
@@ -160,7 +175,9 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
     {
         $this->assertExists($command->currencyId);
 
-        return $this->commandRepo->createContent($command);
+        $contentId = $this->commandRepo->createContent($command);
+
+        return $this->readContentOrFail($contentId);
     }
 
     /**
@@ -175,7 +192,11 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
             throw CurrencyContentNotFoundException::withId($command->contentId);
         }
 
-        return $this->commandRepo->updateContent($command);
+        // Repository false is a changed-state outcome (unchanged or missing);
+        // the read-back below establishes the persisted row.
+        $this->commandRepo->updateContent($command);
+
+        return $this->readContentOrFail($command->contentId);
     }
 
     /**
@@ -190,7 +211,9 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
             throw CurrencyContentNotFoundException::withId($command->contentId);
         }
 
-        $this->commandRepo->deleteContent($command);
+        if (!$this->commandRepo->deleteContent($command)) {
+            throw CurrencyContentNotFoundException::withId($command->contentId);
+        }
     }
 
     // ================================================================== //
@@ -243,6 +266,36 @@ final class CurrencyCommandService implements CurrencyCommandServiceInterface
         if ($this->queryReader->findById($id) === null) {
             throw CurrencyNotFoundException::withId($id);
         }
+    }
+
+    /**
+     * Reads back the persisted structural row after a mutation.
+     *
+     * @throws CurrencyNotFoundException when the row cannot be read back
+     */
+    private function readCurrencyOrFail(int $id): CurrencyDTO
+    {
+        $currency = $this->queryReader->findById($id);
+        if ($currency === null) {
+            throw CurrencyNotFoundException::withId($id);
+        }
+
+        return $currency;
+    }
+
+    /**
+     * Reads back the persisted content row after a mutation.
+     *
+     * @throws CurrencyContentNotFoundException when the row cannot be read back
+     */
+    private function readContentOrFail(int $contentId): CurrencyContentDTO
+    {
+        $content = $this->queryReader->findContentById($contentId);
+        if ($content === null) {
+            throw CurrencyContentNotFoundException::withId($contentId);
+        }
+
+        return $content;
     }
 
     /**

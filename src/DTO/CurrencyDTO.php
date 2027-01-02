@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Maatify\Currency\DTO;
 
 use JsonSerializable;
-use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
+use Maatify\Currency\Exception\CurrencyHydrationException;
 
 /**
  * Immutable structural read-model for a single currency row, optionally
@@ -43,20 +43,21 @@ final readonly class CurrencyDTO implements JsonSerializable
 
     /**
      * @param array<string, mixed> $row
+     * @throws CurrencyHydrationException when a required field is missing, mistyped, or out of range
      */
     public static function fromRow(array $row): self
     {
         return new self(
-            id: self::int($row['id']),
-            code: self::string($row['code']),
-            symbol: self::string($row['symbol']),
-            isActive: self::bool($row['is_active']),
-            displayOrder: self::int($row['display_order']),
-            createdAt: self::string($row['created_at']),
-            updatedAt: self::nullableString($row['updated_at'] ?? null),
-            name: self::nullableString($row['name'] ?? null),
-            languageCode: self::nullableString($row['content_language_code'] ?? null),
-            decimalPlaces: self::nullableInt($row['decimal_places'] ?? null),
+            id: self::positiveId($row['id'] ?? null, 'id'),
+            code: self::code($row['code'] ?? null),
+            symbol: self::nonBlankString($row['symbol'] ?? null, 'symbol'),
+            isActive: self::bool($row['is_active'] ?? null, 'is_active'),
+            displayOrder: self::displayOrder($row['display_order'] ?? null),
+            createdAt: self::nonBlankString($row['created_at'] ?? null, 'created_at'),
+            updatedAt: self::nullableNonBlankString($row['updated_at'] ?? null, 'updated_at'),
+            name: self::nullableNonBlankString($row['name'] ?? null, 'name'),
+            languageCode: self::nullableString($row['content_language_code'] ?? null, 'content_language_code'),
+            decimalPlaces: self::nullableDecimalPlaces($row['decimal_places'] ?? null),
         );
     }
 
@@ -108,49 +109,94 @@ final readonly class CurrencyDTO implements JsonSerializable
     //  Private — type-safe row casting helpers
     // ------------------------------------------------------------------ //
 
-    private static function int(mixed $value): int
+    private static function int(mixed $value, string $field): int
     {
         if (is_int($value)) {
             return $value;
         }
-        if (is_numeric($value)) {
+        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/', $value) === 1) {
             return (int) $value;
         }
-        throw CurrencyInvalidArgumentException::unexpectedType('int field', $value);
+        throw CurrencyHydrationException::invalidField($field);
     }
 
-    private static function string(mixed $value): string
+    private static function positiveId(mixed $value, string $field): int
+    {
+        $int = self::int($value, $field);
+        if ($int < 1 || $int > 4294967295) {
+            throw CurrencyHydrationException::invalidField($field);
+        }
+        return $int;
+    }
+
+    private static function displayOrder(mixed $value): int
+    {
+        $int = self::int($value, 'display_order');
+        if ($int < 0 || $int > 4294967295) {
+            throw CurrencyHydrationException::invalidField('display_order');
+        }
+        return $int;
+    }
+
+    private static function nullableDecimalPlaces(mixed $value): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        $int = self::int($value, 'decimal_places');
+        if ($int < 0 || $int > 4) {
+            throw CurrencyHydrationException::invalidField('decimal_places');
+        }
+        return $int;
+    }
+
+    private static function string(mixed $value, string $field): string
     {
         if (is_string($value)) {
             return $value;
         }
-        throw CurrencyInvalidArgumentException::unexpectedType('string field', $value);
+        throw CurrencyHydrationException::invalidField($field);
     }
 
-    private static function bool(mixed $value): bool
+    private static function nonBlankString(mixed $value, string $field): string
     {
-        if (is_bool($value)) {
-            return $value;
+        $string = self::string($value, $field);
+        if (trim($string) === '') {
+            throw CurrencyHydrationException::invalidField($field);
         }
-        if (is_int($value) || is_string($value)) {
-            return (bool) $value;
-        }
-        throw CurrencyInvalidArgumentException::unexpectedType('bool field', $value);
+        return $string;
     }
 
-    private static function nullableString(mixed $value): ?string
+    private static function code(mixed $value): string
+    {
+        $code = self::string($value, 'code');
+        if (preg_match('/\A[A-Za-z]{3}\z/', $code) !== 1) {
+            throw CurrencyHydrationException::invalidField('code');
+        }
+        return $code;
+    }
+
+    private static function bool(mixed $value, string $field): bool
+    {
+        if (in_array($value, [0, 1, '0', '1'], true)) {
+            return $value === 1 || $value === '1';
+        }
+        throw CurrencyHydrationException::invalidField($field);
+    }
+
+    private static function nullableString(mixed $value, string $field): ?string
     {
         if ($value === null) {
             return null;
         }
-        return self::string($value);
+        return self::string($value, $field);
     }
 
-    private static function nullableInt(mixed $value): ?int
+    private static function nullableNonBlankString(mixed $value, string $field): ?string
     {
         if ($value === null) {
             return null;
         }
-        return self::int($value);
+        return self::nonBlankString($value, $field);
     }
 }

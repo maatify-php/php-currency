@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyDecimalPlacesReader;
 use PDO;
@@ -20,26 +21,49 @@ use PHPUnit\Framework\TestCase;
 final class PdoCurrencyDecimalPlacesReaderTest extends TestCase
 {
     /** @return iterable<string, array{mixed, ?int}> */
-    public static function fetched(): iterable
+    public static function validFetched(): iterable
     {
         yield 'two' => ['2', 2];
-        yield 'zero' => [0, 0];
+        yield 'zero int' => [0, 0];
+        yield 'zero string' => ['0', 0];
         yield 'three' => ['3', 3];
-        yield 'numeric decimal string' => ['2.9', 2];
-        yield 'non-numeric string' => ['abc', null];
-        yield 'empty string' => ['', null];
+        yield 'four' => [4, 4];
         yield 'null column' => [null, null];
         yield 'no row' => [false, null];
     }
 
     #[Test]
-    #[DataProvider('fetched')]
-    public function decimalPlacesForCode_mapsTheFetchedValue(mixed $column, ?int $expected): void
+    #[DataProvider('validFetched')]
+    public function decimalPlacesForCode_maps_valid_fetched_values(mixed $column, ?int $expected): void
     {
         $reader = new PdoCurrencyDecimalPlacesReader($this->pdoReturning($column, $captured));
 
         self::assertSame($expected, $reader->decimalPlacesForCode('USD'));
         self::assertSame([':code' => 'USD'], $captured);
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function malformedFetched(): iterable
+    {
+        yield 'numeric decimal string' => ['2.9'];
+        yield 'non-numeric string' => ['abc'];
+        yield 'empty string' => [''];
+        yield 'leading zero string' => ['02'];
+        yield 'out-of-range string' => ['5'];
+        yield 'negative int' => [-1];
+        yield 'boolean' => [true];
+        yield 'array' => [[]];
+    }
+
+    #[Test]
+    #[DataProvider('malformedFetched')]
+    public function decimalPlacesForCode_throws_hydration_failure_for_malformed_values(mixed $column): void
+    {
+        $reader = new PdoCurrencyDecimalPlacesReader($this->pdoReturning($column, $captured));
+
+        $this->expectException(CurrencyHydrationException::class);
+
+        $reader->decimalPlacesForCode('USD');
     }
 
     #[Test]

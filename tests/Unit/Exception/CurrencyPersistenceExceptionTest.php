@@ -30,6 +30,10 @@ final class CurrencyPersistenceExceptionTest extends TestCase
         self::assertStringContainsString('not applied', $ordering->getMessage());
         self::assertStringContainsString('7', $ordering->getMessage());
 
+        $invalidIdentity = CurrencyPersistenceException::invalidCreatedIdentity();
+        self::assertStringContainsString('identity', $invalidIdentity->getMessage());
+        self::assertSame(ErrorCodeEnum::DATABASE_CONNECTION_FAILED, $invalidIdentity->getErrorCode());
+
         $pdoFailure = new PDOException('pdo failure');
         $wrappedPdo = CurrencyPersistenceException::fromPdoException($pdoFailure);
         self::assertSame($pdoFailure, $wrappedPdo->getPrevious());

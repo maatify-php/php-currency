@@ -11,7 +11,6 @@ use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
-use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
@@ -53,7 +52,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     ) {}
 
     /** {@inheritDoc} */
-    public function create(CreateCurrencyCommand $command): CurrencyDTO
+    public function create(CreateCurrencyCommand $command): int
     {
         /*
          * display_order is owned by the maatify/php-persistence Ordering API.
@@ -64,7 +63,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
          * never replayed and their deadlock/lock-timeout boundary stays with the Host.
          */
         try {
-            return (new PdoTransactionRunner($this->pdo, maxDeadlockRetries: 3))->run(function () use ($command): CurrencyDTO {
+            return (new PdoTransactionRunner($this->pdo, maxDeadlockRetries: 3))->run(function () use ($command): int {
                 $displayOrder = $this->orderingManager->getNextPositionForUpdate(
                     $this->pdo,
                     $this->orderingConfig(),
@@ -90,7 +89,12 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
 
                 $stmt->execute($params);
 
-                return $this->fetchDtoOrFail((int) $this->pdo->lastInsertId());
+                $currencyId = $this->lastInsertIdOrFail();
+                if ($this->queryReader->findById($currencyId) === null) {
+                    throw CurrencyNotFoundException::withId($currencyId);
+                }
+
+                return $currencyId;
             });
         } catch (\PDOException $e) {
             // MySQL driver code 1062: the UNIQUE KEY on `code` fired.
@@ -111,7 +115,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
      * display_order is intentionally not updated here. Ordering changes must go
      * through reorder(), which delegates to ScopedOrderingManager.
      */
-    public function update(UpdateCurrencyCommand $command): CurrencyDTO
+    public function update(UpdateCurrencyCommand $command): bool
     {
         try {
             $stmt = $this->prepareOrFail(
@@ -130,7 +134,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':id'             => $command->id,
             ]);
 
-            return $this->fetchDtoOrFail($command->id);
+            return $stmt->rowCount() > 0;
         } catch (\PDOException $e) {
             if ($this->isDuplicateKeyError($e)) {
                 throw CurrencyCodeAlreadyExistsException::withCode($command->code, $e);
@@ -144,7 +148,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
+    public function updateStatus(UpdateCurrencyStatusCommand $command): bool
     {
         try {
             $stmt = $this->prepareOrFail(
@@ -155,7 +159,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':id'        => $command->id,
             ]);
 
-            return $this->fetchDtoOrFail($command->id);
+            return $stmt->rowCount() > 0;
         } catch (\PDOException $e) {
             throw CurrencyPersistenceException::fromPdoException($e);
         }
@@ -209,7 +213,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
+    public function createContent(CreateCurrencyContentCommand $command): int
     {
         try {
             $stmt = $this->prepareOrFail(
@@ -227,13 +231,12 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
 
             $stmt->execute();
 
-            $contentId = (int) $this->pdo->lastInsertId();
-            $created = $this->queryReader->findContentById($contentId);
-            if ($created === null) {
+            $contentId = $this->lastInsertIdOrFail();
+            if ($this->queryReader->findContentById($contentId) === null) {
                 throw CurrencyContentNotFoundException::withId($contentId);
             }
 
-            return $created;
+            return $contentId;
         } catch (\PDOException $e) {
             if ($this->isDuplicateKeyError($e)) {
                 throw CurrencyContentAlreadyExistsException::for($command->currencyId, $command->languageCode, $e);
@@ -247,7 +250,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
+    public function updateContent(UpdateCurrencyContentCommand $command): bool
     {
         try {
             $stmt = $this->prepareOrFail(
@@ -260,12 +263,7 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':id'   => $command->contentId,
             ]);
 
-            $updated = $this->queryReader->findContentById($command->contentId);
-            if ($updated === null) {
-                throw CurrencyContentNotFoundException::withId($command->contentId);
-            }
-
-            return $updated;
+            return $stmt->rowCount() > 0;
         } catch (\PDOException $e) {
             throw CurrencyPersistenceException::fromPdoException($e);
         }
@@ -276,13 +274,15 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     // ================================================================== //
 
     /** {@inheritDoc} */
-    public function deleteContent(DeleteCurrencyContentCommand $command): void
+    public function deleteContent(DeleteCurrencyContentCommand $command): bool
     {
         try {
             $stmt = $this->prepareOrFail(
                 'DELETE FROM `' . self::CONTENT_TABLE . '` WHERE `id` = :id',
             );
             $stmt->execute([':id' => $command->contentId]);
+
+            return $stmt->rowCount() > 0;
         } catch (\PDOException $e) {
             throw CurrencyPersistenceException::fromPdoException($e);
         }
@@ -358,6 +358,26 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
 
         /** @var array<string, mixed> $row */
         return CurrencyDTO::fromRow($row);
+    }
+
+    /**
+     * Reads and validates the generated auto-increment identity immediately
+     * after a successful INSERT. The schema uses `INT UNSIGNED`, so the valid
+     * documented identity range is 1..4294967295.
+     */
+    private function lastInsertIdOrFail(): int
+    {
+        $raw = $this->pdo->lastInsertId();
+        if ($raw === false || preg_match('/\A[1-9][0-9]{0,9}\z/', $raw) !== 1) {
+            throw CurrencyPersistenceException::invalidCreatedIdentity();
+        }
+
+        $id = (int) $raw;
+        if ($id < 1 || $id > 4294967295) {
+            throw CurrencyPersistenceException::invalidCreatedIdentity();
+        }
+
+        return $id;
     }
 
     private function prepareOrFail(string $sql): PDOStatement

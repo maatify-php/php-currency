@@ -624,5 +624,11 @@ try {
   disposable MySQL; `composer test` runs both suites through the integration
   orchestration); MySQL `8.0.16` and `8.4` with a repeated run proving
   repeatability.
+- Consumer Verification Harness: `tests/Consumer/consumer-workflow.php` executed
+  through `scripts/verify-consumer.sh` (`composer verify:consumer`, requiring
+  Docker and `COMPOSER_PHAR`); creates a clean Composer consumer root outside
+  the Package root, installs `maatify/currency` as a dependency with production
+  autoload, applies the installed artifact's `schema/currency.sql`, and runs
+  the documented public API workflow twice against fresh disposable MySQL.
 - Code style: `.php-cs-fixer.php` (`@PER-CS3x0`, non-risky) with
   `composer format` and `composer format:check`.

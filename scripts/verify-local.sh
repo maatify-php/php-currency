@@ -86,6 +86,9 @@ bash scripts/with-integration-db.sh bash scripts/verify-examples.sh
 echo "==> MySQL Integration suite with repeatability (§11)"
 bash scripts/with-integration-db.sh bash scripts/integration-suite.sh
 
+echo "==> External Consumer Verification Harness with clean states (§2.2, Testing §3.4)"
+bash scripts/verify-consumer.sh
+
 echo "==> Explicit whitespace verification (§8)"
 bash scripts/check-whitespace.sh
 

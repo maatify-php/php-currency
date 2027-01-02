@@ -144,7 +144,7 @@ Run all examples against the repository-owned disposable MySQL database with `co
 
 ## Quality Status
 
-CI verifies PHP 8.4, 8.5, and 8.6 with current compatible dependencies, PHP 8.4 with lowest supported dependencies, PHPStan level max over `src/` and `tests/` with no suppressions, non-mutating PHP CS Fixer syntax/style checks (`@PER-CS3x0`), the complete maintained Unit suite, explicit whitespace verification, fail-closed Composer audit, and workflow linting. Integration tests run against real MySQL `8.0.16` and `8.4` through the repository-owned disposable `compose.integration.yaml`/`scripts/with-integration-db.sh` orchestration, with a repeated run proving cleanup repeatability.
+CI verifies PHP 8.4, 8.5, and 8.6 with current compatible dependencies, PHP 8.4 with lowest supported dependencies, PHPStan level max over `src/`, `tests/`, and `examples/` with no suppressions, non-mutating PHP CS Fixer syntax/style checks (`@PER-CS3x0`), the complete maintained Unit suite, explicit whitespace verification, fail-closed Composer audit, and workflow linting. Integration tests run against real MySQL `8.0.16` and `8.4` through the repository-owned disposable `compose.integration.yaml`/`scripts/with-integration-db.sh` orchestration, with a repeated run proving cleanup repeatability. The external Consumer Verification Harness installs the package into a clean Composer consumer project outside the package root, uses its production autoload and installed schema asset, and runs a public-API workflow twice against fresh disposable MySQL states.
 
 ## Development and Testing
 
@@ -157,6 +157,7 @@ composer format:check
 composer test:unit
 composer test:integration
 composer verify:examples
+COMPOSER_PHAR=/path/to/composer-2.11.3.phar composer verify:consumer
 ```
 
 For full parity with CI (including pinned Composer 2.11.3 and actionlint 1.7.7 checks), run `COMPOSER_PHAR=/path/to/composer-2.11.3.phar bash scripts/verify-local.sh` after verifying the pinned phar checksum.

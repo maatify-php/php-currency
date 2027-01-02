@@ -7,9 +7,20 @@ namespace Maatify\Currency\Repository;
 use Closure;
 use Maatify\Currency\DTO\CurrencyDTO;
 
-/** Serializes currency validation and its write on the same connection. */
+/**
+ * Serializes currency validation and its write on the same connection.
+ *
+ * PDO storage failures are wrapped in `CurrencyPersistenceException` preserving
+ * the original `PDOException`; exceptions from delegated
+ * `maatify/php-persistence` transactions, package-defined domain failures, and
+ * Host callback throwables propagate unchanged.
+ */
 interface CurrencyWriteScopeInterface
 {
-    /** @param Closure(CurrencyDTO): CurrencyDTO $write */
+    /**
+     * @param Closure(CurrencyDTO): CurrencyDTO $write
+     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
+     */
     public function withLockedCurrency(int $id, Closure $write): CurrencyDTO;
 }

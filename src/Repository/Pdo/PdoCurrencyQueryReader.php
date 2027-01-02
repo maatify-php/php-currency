@@ -78,13 +78,17 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             dataParams: $dataParams,
         );
 
-        return (new PdoPaginator())->paginate(
-            $this->pdo,
-            $query,
-            $request,
-            $this->currencyPaginationConfig(),
-            CurrencyDTO::fromRow(...),
-        );
+        try {
+            return (new PdoPaginator())->paginate(
+                $this->pdo,
+                $query,
+                $request,
+                $this->currencyPaginationConfig(),
+                CurrencyDTO::fromRow(...),
+            );
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
     }
 
     // ================================================================== //
@@ -237,13 +241,17 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             dataParams: $params,
         );
 
-        return (new PdoPaginator())->paginate(
-            $this->pdo,
-            $query,
-            $request,
-            $this->contentPaginationConfig(),
-            CurrencyContentDTO::fromRow(...),
-        );
+        try {
+            return (new PdoPaginator())->paginate(
+                $this->pdo,
+                $query,
+                $request,
+                $this->contentPaginationConfig(),
+                CurrencyContentDTO::fromRow(...),
+            );
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
     }
 
     // ================================================================== //
@@ -382,7 +390,12 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
 
     private function prepareOrFail(string $sql): PDOStatement
     {
-        $stmt = $this->pdo->prepare($sql);
+        try {
+            $stmt = $this->pdo->prepare($sql);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
+
         if ($stmt === false) {
             throw CurrencyPersistenceException::prepareFailed($sql);
         }
@@ -395,11 +408,15 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
      */
     private function executeWithParams(PDOStatement $stmt, array $params): void
     {
-        foreach ($params as $key => $value) {
-            $type = $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
-            $stmt->bindValue($key, $value, $type);
+        try {
+            foreach ($params as $key => $value) {
+                $type = $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+                $stmt->bindValue($key, $value, $type);
+            }
+            $stmt->execute();
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
         }
-        $stmt->execute();
     }
 
     /**
@@ -407,7 +424,12 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
      */
     private function fetchAssoc(PDOStatement $stmt): ?array
     {
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        try {
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
+
         if ($row === false) {
             return null;
         }
@@ -421,8 +443,12 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
      */
     private function fetchAllAssoc(PDOStatement $stmt): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            /** @var list<array<string, mixed>> $rows */
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
 
         return $rows;
     }
@@ -434,7 +460,12 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
     {
         $stmt = $this->prepareOrFail($sql);
         $this->executeWithParams($stmt, $params);
-        $val = $stmt->fetchColumn();
+
+        try {
+            $val = $stmt->fetchColumn();
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
 
         return is_numeric($val) ? (int) $val : 0;
     }

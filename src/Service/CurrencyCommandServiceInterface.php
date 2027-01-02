@@ -21,6 +21,11 @@ use Maatify\Currency\DTO\CurrencyDTO;
  * and a non-null value is an exact language identity. The Host owns semantic
  * language validation, fallback, and locale policy; the Package performs no
  * implicit fallback.
+ *
+ * Package-defined failures implement `CurrencyExceptionInterface`. PDO storage
+ * failures are wrapped in `CurrencyPersistenceException` preserving the
+ * original `PDOException`; exceptions from delegated
+ * `maatify/php-persistence` operations and Host callbacks propagate unchanged.
  */
 interface CurrencyCommandServiceInterface
 {
@@ -43,6 +48,7 @@ interface CurrencyCommandServiceInterface
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
      * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException
      * @throws \Maatify\Currency\Exception\CurrencyPrecisionLockedException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function update(UpdateCurrencyCommand $command): CurrencyDTO;
 
@@ -50,6 +56,7 @@ interface CurrencyCommandServiceInterface
      * Updates the active flag of a currency.
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO;
 
@@ -58,6 +65,7 @@ interface CurrencyCommandServiceInterface
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
      * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when newOrder < 1
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function reorder(int $id, int $newOrder): void;
 
@@ -66,6 +74,7 @@ interface CurrencyCommandServiceInterface
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
      * @throws \Maatify\Currency\Exception\CurrencyContentAlreadyExistsException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO;
 
@@ -74,6 +83,7 @@ interface CurrencyCommandServiceInterface
      * identity are immutable.
      *
      * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO;
 
@@ -81,6 +91,7 @@ interface CurrencyCommandServiceInterface
      * Deletes an existing content row.
      *
      * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function deleteContent(DeleteCurrencyContentCommand $command): void;
 }

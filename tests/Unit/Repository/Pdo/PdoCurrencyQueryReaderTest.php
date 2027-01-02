@@ -193,6 +193,79 @@ final class PdoCurrencyQueryReaderTest extends TestCase
         (new PdoCurrencyQueryReader($pdo))->findContent(1, null);
     }
 
+    #[Test]
+    public function prepare_throwable_is_wrapped_and_preserves_previous(): void
+    {
+        $failure = new \PDOException('prepare failed');
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willThrowException($failure);
+
+        try {
+            (new PdoCurrencyQueryReader($pdo))->findContent(1, null);
+            self::fail('PDO prepare throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($failure, $e->getPrevious());
+        }
+    }
+
+    #[Test]
+    public function execute_fetch_and_scalar_pdo_failures_are_wrapped_and_preserve_previous(): void
+    {
+        $executeFailure = new \PDOException('execute failed');
+        $executeStmt = self::createStub(PDOStatement::class);
+        $executeStmt->method('bindValue')->willReturn(true);
+        $executeStmt->method('execute')->willThrowException($executeFailure);
+        $executePdo = self::createStub(PDO::class);
+        $executePdo->method('prepare')->willReturn($executeStmt);
+        try {
+            (new PdoCurrencyQueryReader($executePdo))->findContent(1, null);
+            self::fail('PDO execute throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($executeFailure, $e->getPrevious());
+        }
+
+        $fetchFailure = new \PDOException('fetch failed');
+        $fetchStmt = self::createStub(PDOStatement::class);
+        $fetchStmt->method('bindValue')->willReturn(true);
+        $fetchStmt->method('execute')->willReturn(true);
+        $fetchStmt->method('fetch')->willThrowException($fetchFailure);
+        $fetchPdo = self::createStub(PDO::class);
+        $fetchPdo->method('prepare')->willReturn($fetchStmt);
+        try {
+            (new PdoCurrencyQueryReader($fetchPdo))->findById(1, null);
+            self::fail('PDO fetch throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($fetchFailure, $e->getPrevious());
+        }
+
+        $fetchAllFailure = new \PDOException('fetchAll failed');
+        $fetchAllStmt = self::createStub(PDOStatement::class);
+        $fetchAllStmt->method('bindValue')->willReturn(true);
+        $fetchAllStmt->method('execute')->willReturn(true);
+        $fetchAllStmt->method('fetchAll')->willThrowException($fetchAllFailure);
+        $fetchAllPdo = self::createStub(PDO::class);
+        $fetchAllPdo->method('prepare')->willReturn($fetchAllStmt);
+        try {
+            (new PdoCurrencyQueryReader($fetchAllPdo))->listActiveCurrencies();
+            self::fail('PDO fetchAll throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($fetchAllFailure, $e->getPrevious());
+        }
+
+        $scalarFailure = new \PDOException('fetchColumn failed');
+        $scalarStmt = self::createStub(PDOStatement::class);
+        $scalarStmt->method('execute')->willReturn(true);
+        $scalarStmt->method('fetchColumn')->willThrowException($scalarFailure);
+        $scalarPdo = self::createStub(PDO::class);
+        $scalarPdo->method('prepare')->willReturn($scalarStmt);
+        try {
+            (new PdoCurrencyQueryReader($scalarPdo))->maxDisplayOrder();
+            self::fail('PDO fetchColumn throwable must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($scalarFailure, $e->getPrevious());
+        }
+    }
+
     /**
      * @param array<string, mixed>|false $row
      */

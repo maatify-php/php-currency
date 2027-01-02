@@ -162,7 +162,12 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
 
     private function prepareOrFail(string $sql): PDOStatement
     {
-        $stmt = $this->pdo->prepare($sql);
+        try {
+            $stmt = $this->pdo->prepare($sql);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
+
         if ($stmt === false) {
             throw CurrencyPersistenceException::prepareFailed($sql);
         }
@@ -175,11 +180,15 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
      */
     private function executeWithParams(PDOStatement $stmt, array $params): void
     {
-        foreach ($params as $key => $value) {
-            $type = $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
-            $stmt->bindValue($key, $value, $type);
+        try {
+            foreach ($params as $key => $value) {
+                $type = $value === null ? PDO::PARAM_NULL : (is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+                $stmt->bindValue($key, $value, $type);
+            }
+            $stmt->execute();
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
         }
-        $stmt->execute();
     }
 
     /**
@@ -187,7 +196,12 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
      */
     private function fetchAssoc(PDOStatement $stmt): ?array
     {
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        try {
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
+
         if ($row === false) {
             return null;
         }
@@ -201,8 +215,12 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
      */
     private function fetchAllAssoc(PDOStatement $stmt): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            /** @var list<array<string, mixed>> $rows */
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
 
         return $rows;
     }

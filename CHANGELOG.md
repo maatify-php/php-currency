@@ -37,6 +37,7 @@ No version has been published to an external Composer distribution yet. The entr
 - Content identity now distinguishes `NULL` language from every non-NULL language using a collation-equivalent generated identity digest.
 - Ordering creation and reorder operations delegate to `maatify/php-persistence`; the command repository returns `bool` for reorder and no longer relies on a local shifting implementation.
 - Standalone currency creation uses bounded persistence deadlock replay (up to 3 MySQL deadlocks) and maps residual PDO failures to `CurrencyPersistenceException` with the original exception preserved, including when a caller-owned transaction is joined without replay.
+- Hardened the exception contract per Package Building §7: all PDO storage failures across repositories are wrapped consistently as `CurrencyPersistenceException` preserving the original `PDOException`, duplicate-key classification uses MySQL `errorInfo` SQLSTATE `23000` plus driver code `1062` with the original exception preserved as `previous` on conflict exceptions, and arbitrary `Throwable` instances are no longer blindly wrapped; shared `maatify/php-persistence` exceptions and Host callback throwables propagate unchanged and are documented as external throwables.
 
 ### Security
 

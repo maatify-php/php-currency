@@ -259,6 +259,33 @@ final class CurrencyCrudIntegrationTest extends CurrencyIntegrationTestCase
     }
 
     #[Test]
+    public function host_callback_pdo_exception_propagates_unchanged_from_locked_update(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $hostFailure = new PDOException('host usage query failed');
+        $throwingChecker = new class ($hostFailure) implements CurrencyFinancialUsageCheckerInterface {
+            public function __construct(private readonly PDOException $failure) {}
+
+            public function isUsedFinancially(int $currencyId, string $currencyCode): bool
+            {
+                throw $this->failure;
+            }
+        };
+        $commands = new CurrencyCommandService($this->commandRepository, $this->reader, $throwingChecker);
+
+        try {
+            $commands->update(new UpdateCurrencyCommand($currency->id, 'USX', 'US$', true, 2));
+            self::fail('A Host callback PDOException must propagate unchanged.');
+        } catch (PDOException $e) {
+            self::assertSame($hostFailure, $e);
+        }
+
+        self::assertFalse($this->pdo->inTransaction());
+        $current = $this->queries->getById($currency->id, null);
+        self::assertSame('USD', $current->code);
+    }
+
+    #[Test]
     public function timestamps_start_null_and_update_after_the_first_write(): void
     {
         $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));

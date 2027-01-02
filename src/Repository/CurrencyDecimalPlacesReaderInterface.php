@@ -10,6 +10,9 @@ namespace Maatify\Currency\Repository;
  *
  * Deliberately independent of `is_active`: verifying a historical signature
  * or amount may need a currency that has since been disabled.
+ *
+ * PDO storage failures are wrapped in `CurrencyPersistenceException` preserving
+ * the original `PDOException`.
  */
 interface CurrencyDecimalPlacesReaderInterface
 {

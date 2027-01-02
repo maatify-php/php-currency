@@ -14,6 +14,9 @@ use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
  * `null` selects the unlocalized content identity (`language_code IS NULL`)
  * and a non-null value selects that exact language identity. No implicit
  * language fallback is performed and no Host language table is read.
+ *
+ * PDO storage failures are wrapped in `CurrencyPersistenceException` preserving
+ * the original `PDOException`.
  */
 interface CurrencyDropdownQueryInterface
 {

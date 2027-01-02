@@ -48,6 +48,7 @@ final class SchemaConstraintsIntegrationTest extends CurrencyIntegrationTestCase
             self::fail('Repository create must map duplicate-key 1062 to a typed conflict.');
         } catch (CurrencyCodeAlreadyExistsException $e) {
             self::assertStringContainsString('usd', $e->getMessage());
+            self::assertInstanceOf(PDOException::class, $e->getPrevious());
         }
 
         $other = $this->commandRepository->create(new CreateCurrencyCommand('EUR', '€', 2));
@@ -56,6 +57,7 @@ final class SchemaConstraintsIntegrationTest extends CurrencyIntegrationTestCase
             self::fail('Repository update must map duplicate-key 1062 to a typed conflict.');
         } catch (CurrencyCodeAlreadyExistsException $e) {
             self::assertStringContainsString('usd', $e->getMessage());
+            self::assertInstanceOf(PDOException::class, $e->getPrevious());
         }
     }
 
@@ -121,6 +123,7 @@ final class SchemaConstraintsIntegrationTest extends CurrencyIntegrationTestCase
             self::fail('Duplicate unlocalized content must conflict.');
         } catch (CurrencyContentAlreadyExistsException $e) {
             self::assertNotSame('', $e->getMessage());
+            self::assertInstanceOf(PDOException::class, $e->getPrevious());
         }
 
         $this->expectException(CurrencyContentAlreadyExistsException::class);

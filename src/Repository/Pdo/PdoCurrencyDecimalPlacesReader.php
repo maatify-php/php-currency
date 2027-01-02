@@ -31,15 +31,19 @@ final readonly class PdoCurrencyDecimalPlacesReader implements CurrencyDecimalPl
      */
     public function decimalPlacesForCode(string $code): ?int
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT `decimal_places` FROM `maa_currency_currencies` WHERE `code` = :code LIMIT 1',
-        );
-        if ($stmt === false) {
-            throw CurrencyPersistenceException::prepareFailed('decimal_places lookup');
-        }
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT `decimal_places` FROM `maa_currency_currencies` WHERE `code` = :code LIMIT 1',
+            );
+            if ($stmt === false) {
+                throw CurrencyPersistenceException::prepareFailed('decimal_places lookup');
+            }
 
-        $stmt->execute([':code' => strtoupper(trim($code))]);
-        $value = $stmt->fetchColumn();
+            $stmt->execute([':code' => strtoupper(trim($code))]);
+            $value = $stmt->fetchColumn();
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
 
         if ($value === false || $value === null) {
             return null;

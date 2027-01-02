@@ -9,6 +9,8 @@ use Maatify\Currency\Command\DeleteCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Command\UpdateCurrencyContentCommand;
 use Maatify\Currency\Command\UpdateCurrencyStatusCommand;
+use Maatify\Currency\DTO\CurrencyDTO;
+use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
@@ -47,19 +49,106 @@ final class PdoCurrencyCommandRepositoryTest extends TestCase
     }
 
     #[Test]
-    public function update_wraps_unexpected_throwable_and_preserves_previous(): void
+    public function update_propagates_unexpected_throwable_unchanged_without_blind_wrapping(): void
     {
-        $failure = new RuntimeException('unexpected wrapper failure');
+        $failure = new RuntimeException('unexpected external failure');
         $pdo = self::createStub(PDO::class);
         $pdo->method('prepare')->willThrowException($failure);
         $repository = new PdoCurrencyCommandRepository($pdo, self::createStub(CurrencyQueryReaderInterface::class));
 
         try {
             $repository->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 2));
-            self::fail('An unexpected Throwable must surface as CurrencyPersistenceException.');
+            self::fail('An unexpected non-storage Throwable must not be blindly wrapped.');
+        } catch (RuntimeException $e) {
+            self::assertSame($failure, $e);
+        }
+    }
+
+    #[Test]
+    public function duplicate_key_mapping_uses_driver_code_evidence_and_preserves_previous(): void
+    {
+        $pdoFailure = new PDOException(
+            "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'usd' for key 'uq_maa_currency_currencies_code'",
+        );
+        $pdoFailure->errorInfo = [
+            '23000',
+            1062,
+            "Duplicate entry 'usd' for key 'uq_maa_currency_currencies_code'",
+        ];
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willThrowException($pdoFailure);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $repository = new PdoCurrencyCommandRepository($pdo, self::createStub(CurrencyQueryReaderInterface::class));
+
+        try {
+            $repository->update(new UpdateCurrencyCommand(1, 'usd', '$', true, 2));
+            self::fail('MySQL 1062 on the code unique constraint must raise a typed conflict.');
+        } catch (CurrencyCodeAlreadyExistsException $e) {
+            self::assertSame($pdoFailure, $e->getPrevious());
+            self::assertStringContainsString('usd', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function non_duplicate_integrity_error_is_wrapped_as_persistence_not_conflict(): void
+    {
+        $pdoFailure = new PDOException(
+            'SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a child row',
+        );
+        $pdoFailure->errorInfo = ['23000', 1452, 'Cannot add or update a child row'];
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willThrowException($pdoFailure);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $repository = new PdoCurrencyCommandRepository($pdo, self::createStub(CurrencyQueryReaderInterface::class));
+
+        try {
+            $repository->createContent(new CreateCurrencyContentCommand(1, null, 'Name'));
+            self::fail('Any non-1062 PDO error must propagate as wrapped persistence failure.');
         } catch (CurrencyPersistenceException $e) {
-            self::assertSame($failure, $e->getPrevious());
-            self::assertSame('unexpected wrapper failure', $e->getMessage());
+            self::assertSame($pdoFailure, $e->getPrevious());
+        }
+    }
+
+    #[Test]
+    public function updateStatus_Delete_and_locked_scope_wrap_pdo_failures(): void
+    {
+        $pdoFailure = new PDOException('connection lost');
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willThrowException($pdoFailure);
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+        $repository = new PdoCurrencyCommandRepository($pdo, self::createStub(CurrencyQueryReaderInterface::class));
+
+        foreach ([
+            fn() => $repository->updateStatus(new UpdateCurrencyStatusCommand(1, false)),
+            fn() => $repository->deleteContent(new DeleteCurrencyContentCommand(1)),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('PDO failure must wrap as CurrencyPersistenceException.');
+            } catch (CurrencyPersistenceException $e) {
+                self::assertSame($pdoFailure, $e->getPrevious());
+            }
+        }
+
+        $lockedPdo = self::createStub(PDO::class);
+        $lockedPdo->method('inTransaction')->willReturnOnConsecutiveCalls(false, true, false);
+        $lockedPdo->method('beginTransaction')->willReturn(true);
+        $lockedPdo->method('prepare')->willThrowException($pdoFailure);
+        $lockedPdo->method('rollBack')->willReturn(true);
+        $lockedRepository = new PdoCurrencyCommandRepository($lockedPdo, self::createStub(CurrencyQueryReaderInterface::class));
+        try {
+            $lockedRepository->withLockedCurrency(
+                1,
+                static function (CurrencyDTO $currency): CurrencyDTO {
+                    throw new RuntimeException('not reached');
+                },
+            );
+            self::fail('PDO failure during locked read must wrap as CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertSame($pdoFailure, $e->getPrevious());
         }
     }
 

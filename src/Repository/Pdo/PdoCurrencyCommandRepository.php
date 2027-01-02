@@ -16,7 +16,6 @@ use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
-use Maatify\Currency\Exception\CurrencyExceptionInterface;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\CurrencyCommandRepositoryInterface;
@@ -27,7 +26,6 @@ use Maatify\PhpPersistence\Ordering\Repository\ScopedOrderingManager;
 use Maatify\PhpPersistence\Transaction\Repository\PdoTransactionRunner;
 use PDO;
 use PDOStatement;
-use Throwable;
 
 /**
  * PDO repository for structural currency rows and exact-language content rows.
@@ -95,9 +93,9 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 return $this->fetchDtoOrFail((int) $this->pdo->lastInsertId());
             });
         } catch (\PDOException $e) {
-            // MySQL error 1062: Duplicate entry — the UNIQUE KEY on `code` fired.
+            // MySQL driver code 1062: the UNIQUE KEY on `code` fired.
             if ($this->isDuplicateKeyError($e)) {
-                throw CurrencyCodeAlreadyExistsException::withCode($command->code);
+                throw CurrencyCodeAlreadyExistsException::withCode($command->code, $e);
             }
             throw CurrencyPersistenceException::fromPdoException($e);
         }
@@ -131,19 +129,14 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':is_active'      => $command->isActive ? 1 : 0,
                 ':id'             => $command->id,
             ]);
+
+            return $this->fetchDtoOrFail($command->id);
         } catch (\PDOException $e) {
             if ($this->isDuplicateKeyError($e)) {
-                throw CurrencyCodeAlreadyExistsException::withCode($command->code);
+                throw CurrencyCodeAlreadyExistsException::withCode($command->code, $e);
             }
             throw CurrencyPersistenceException::fromPdoException($e);
-        } catch (Throwable $e) {
-            if ($e instanceof CurrencyExceptionInterface) {
-                throw $e;
-            }
-            throw CurrencyPersistenceException::fromThrowable($e);
         }
-
-        return $this->fetchDtoOrFail($command->id);
     }
 
     // ================================================================== //
@@ -153,15 +146,19 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     /** {@inheritDoc} */
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
     {
-        $stmt = $this->prepareOrFail(
-            'UPDATE `' . self::CURRENCY_TABLE . '` SET `is_active` = :is_active WHERE `id` = :id',
-        );
-        $stmt->execute([
-            ':is_active' => $command->isActive ? 1 : 0,
-            ':id'        => $command->id,
-        ]);
+        try {
+            $stmt = $this->prepareOrFail(
+                'UPDATE `' . self::CURRENCY_TABLE . '` SET `is_active` = :is_active WHERE `id` = :id',
+            );
+            $stmt->execute([
+                ':is_active' => $command->isActive ? 1 : 0,
+                ':id'        => $command->id,
+            ]);
 
-        return $this->fetchDtoOrFail($command->id);
+            return $this->fetchDtoOrFail($command->id);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
     }
 
     // ================================================================== //
@@ -202,11 +199,8 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
             }
 
             return false;
-        } catch (Throwable $e) {
-            if ($e instanceof CurrencyExceptionInterface) {
-                throw $e;
-            }
-            throw CurrencyPersistenceException::fromThrowable($e);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
         }
     }
 
@@ -217,35 +211,35 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     /** {@inheritDoc} */
     public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
     {
-        $stmt = $this->prepareOrFail(
-            'INSERT INTO `' . self::CONTENT_TABLE . '` (`currency_id`, `language_code`, `name`)
-             VALUES (:currency_id, :language_code, :name)',
-        );
-
-        $stmt->bindValue(':currency_id', $command->currencyId, PDO::PARAM_INT);
-        $stmt->bindValue(
-            ':language_code',
-            $command->languageCode,
-            $command->languageCode === null ? PDO::PARAM_NULL : PDO::PARAM_STR,
-        );
-        $stmt->bindValue(':name', $command->name, PDO::PARAM_STR);
-
         try {
+            $stmt = $this->prepareOrFail(
+                'INSERT INTO `' . self::CONTENT_TABLE . '` (`currency_id`, `language_code`, `name`)
+                 VALUES (:currency_id, :language_code, :name)',
+            );
+
+            $stmt->bindValue(':currency_id', $command->currencyId, PDO::PARAM_INT);
+            $stmt->bindValue(
+                ':language_code',
+                $command->languageCode,
+                $command->languageCode === null ? PDO::PARAM_NULL : PDO::PARAM_STR,
+            );
+            $stmt->bindValue(':name', $command->name, PDO::PARAM_STR);
+
             $stmt->execute();
+
+            $contentId = (int) $this->pdo->lastInsertId();
+            $created = $this->queryReader->findContentById($contentId);
+            if ($created === null) {
+                throw CurrencyContentNotFoundException::withId($contentId);
+            }
+
+            return $created;
         } catch (\PDOException $e) {
             if ($this->isDuplicateKeyError($e)) {
-                throw CurrencyContentAlreadyExistsException::for($command->currencyId, $command->languageCode);
+                throw CurrencyContentAlreadyExistsException::for($command->currencyId, $command->languageCode, $e);
             }
             throw CurrencyPersistenceException::fromPdoException($e);
         }
-
-        $contentId = (int) $this->pdo->lastInsertId();
-        $created = $this->queryReader->findContentById($contentId);
-        if ($created === null) {
-            throw CurrencyContentNotFoundException::withId($contentId);
-        }
-
-        return $created;
     }
 
     // ================================================================== //
@@ -265,16 +259,16 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
                 ':name' => $command->name,
                 ':id'   => $command->contentId,
             ]);
+
+            $updated = $this->queryReader->findContentById($command->contentId);
+            if ($updated === null) {
+                throw CurrencyContentNotFoundException::withId($command->contentId);
+            }
+
+            return $updated;
         } catch (\PDOException $e) {
             throw CurrencyPersistenceException::fromPdoException($e);
         }
-
-        $updated = $this->queryReader->findContentById($command->contentId);
-        if ($updated === null) {
-            throw CurrencyContentNotFoundException::withId($command->contentId);
-        }
-
-        return $updated;
     }
 
     // ================================================================== //
@@ -284,10 +278,14 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     /** {@inheritDoc} */
     public function deleteContent(DeleteCurrencyContentCommand $command): void
     {
-        $stmt = $this->prepareOrFail(
-            'DELETE FROM `' . self::CONTENT_TABLE . '` WHERE `id` = :id',
-        );
-        $stmt->execute([':id' => $command->contentId]);
+        try {
+            $stmt = $this->prepareOrFail(
+                'DELETE FROM `' . self::CONTENT_TABLE . '` WHERE `id` = :id',
+            );
+            $stmt->execute([':id' => $command->contentId]);
+        } catch (\PDOException $e) {
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
     }
 
     // ================================================================== //
@@ -316,9 +314,30 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     /** {@inheritDoc} */
     public function withLockedCurrency(int $id, Closure $write): CurrencyDTO
     {
-        return (new PdoTransactionRunner($this->pdo))->run(
-            fn(): CurrencyDTO => $write($this->fetchDtoOrFail($id, lock: true)),
-        );
+        $hostState = new class {
+            public ?\PDOException $throwable = null;
+        };
+
+        try {
+            return (new PdoTransactionRunner($this->pdo))->run(
+                function () use ($id, $write, $hostState): CurrencyDTO {
+                    $existing = $this->fetchDtoOrFail($id, lock: true);
+
+                    try {
+                        return $write($existing);
+                    } catch (\PDOException $e) {
+                        $hostState->throwable = $e;
+
+                        throw $e;
+                    }
+                },
+            );
+        } catch (\PDOException $e) {
+            if ($hostState->throwable === $e) {
+                throw $e;
+            }
+            throw CurrencyPersistenceException::fromPdoException($e);
+        }
     }
 
     /**
@@ -352,11 +371,21 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
     }
 
     /**
-     * Returns true when the PDOException is MySQL error 1062 (Duplicate entry).
+     * Returns true only for documented MySQL duplicate-key evidence:
+     * SQLSTATE 23000 with driver code 1062 from `PDOException::$errorInfo`.
+     *
+     * The schema gives each table one non-primary UNIQUE constraint:
+     * `uq_maa_currency_currencies_code` on currencies and
+     * `uq_maa_currency_currency_contents_identity` on content rows.
      */
     private function isDuplicateKeyError(\PDOException $e): bool
     {
-        return $e->getCode() === '23000'
-               && str_contains($e->getMessage(), '1062');
+        $errorInfo = $e->errorInfo;
+        if (!is_array($errorInfo)) {
+            return false;
+        }
+
+        return ($errorInfo[0] ?? null) === '23000'
+               && in_array($errorInfo[1] ?? null, [1062, '1062'], true);
     }
 }

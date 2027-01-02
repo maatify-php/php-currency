@@ -571,26 +571,50 @@ Optional persistence capability implemented by
 
 ## 12. Exceptions
 
-All exceptions implement `CurrencyExceptionInterface` and extend
-`maatify/exceptions` families.
+### Package-defined exceptions
+
+All package-defined exceptions implement `CurrencyExceptionInterface` and
+extend `maatify/exceptions` families.
 
 | Exception | Family | HTTP | When thrown |
 |---|---|---|---|
 | `CurrencyNotFoundException` | NotFound | 404 | Currency id/code lookup found no row; `reorder()` target missing |
 | `CurrencyContentNotFoundException` | NotFound | 404 | Content row not found by content id |
-| `CurrencyCodeAlreadyExistsException` | Conflict | 409 | Duplicate ISO 4217 code on create/update |
-| `CurrencyContentAlreadyExistsException` | Conflict | 409 | Content already exists for the exact `(currency_id, language_code)` identity |
+| `CurrencyCodeAlreadyExistsException` | Conflict | 409 | Duplicate ISO 4217 code on create/update (MySQL `errorInfo` SQLSTATE `23000`, driver code `1062`) |
+| `CurrencyContentAlreadyExistsException` | Conflict | 409 | Content already exists for the exact `(currency_id, language_code)` identity (MySQL `errorInfo` SQLSTATE `23000`, driver code `1062`) |
 | `CurrencyInvalidArgumentException` | Validation | 400 | `decimalPlaces` outside `0..4`; `newOrder < 1`; unexpected DTO row value type |
 | `CurrencyPrecisionLockedException` | Validation | 400 | `code` or an already configured `decimal_places` changed on a financially used currency, or no usage checker bound |
-| `CurrencyPersistenceException` | System | 500 | PDO prepare/execution failure, unexpected column value, or an ordering move not applied to an existing target |
+| `CurrencyPersistenceException` | System | 500 | PDO prepare/execution/fetch failure (original `PDOException` preserved as `previous`) or an ordering move not applied to an existing target |
 
 ```php
 try {
     $commands->update($command);
 } catch (CurrencyExceptionInterface $e) {
-    // Handle any Package exception uniformly.
+    // Handle any package-defined exception uniformly.
 }
 ```
+
+### Infrastructure wrapping and external throwables
+
+- PDO driver failures at package repository boundaries are wrapped in
+  `CurrencyPersistenceException` with the original `PDOException` preserved as
+  `previous`. `PDO::prepare()` returning `false` raises the named
+  `CurrencyPersistenceException::prepareFailed` classification.
+- Duplicate-key conversion requires documented MySQL driver evidence:
+  `PDOException::$errorInfo[0] === '23000'` and driver code `1062`; the schema
+  has one non-primary UNIQUE constraint per package table. Conflict exceptions
+  preserve the original `PDOException` as `previous`. Any other PDO error,
+  including other SQLSTATE `23xxx` errors, is not classified as a conflict and
+  is wrapped as `CurrencyPersistenceException`.
+- Arbitrary `Throwable` instances are not blindly wrapped.
+- Exceptions raised by the delegated `maatify/php-persistence` operations
+  (`OrderingExecutionException`, `TransactionExecutionException`,
+  `PaginationExecutionException`, and related package exceptions) propagate
+  unchanged and implement `PhpPersistenceExceptionInterface`, not
+  `CurrencyExceptionInterface`.
+- Exceptions raised by the Host-provided
+  `CurrencyFinancialUsageCheckerInterface` callback propagate unchanged; the
+  Package does not convert Host failures into package-defined exceptions.
 
 ---
 
@@ -630,10 +654,9 @@ try {
   `reorder()`, `update()`, `updateStatus()`, and caller-owned transactions are
   never retried by the Package. MySQL deadlock (driver code 1213) or lock-wait
   timeout (driver code 1205) boundaries stay with the Host for
-  retry/serialization; `create()` and `reorder()` surface them as
-  `CurrencyPersistenceException` preserving the driver failure, while a lock
-  acquisition failure in `update()`/`updateStatus()` may propagate the
-  underlying `PDOException` unchanged. Concurrent first inserts or writes in
+  retry/serialization; PDO failures on all package storage paths, including
+  lock acquisition, surface as `CurrencyPersistenceException` preserving the
+  original `PDOException` as `previous`. Concurrent first inserts or writes in
   one outer transaction must be serialized by the Host.
 - Successful concurrent creations and reorders preserve the unique contiguous
   `display_order` sequence; failed contention leaves no partial or duplicate

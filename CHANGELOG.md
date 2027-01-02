@@ -4,11 +4,15 @@ All notable changes to this package are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-No version has been published to an external Composer distribution yet. The entries below are allocated to the prepared exact target `1.0.0-rc.1` and do not establish publication or support.
+`1.0.0-rc.1` is the first published Release Candidate. No Stable version has been published yet.
 
 ## [Unreleased]
 
-## [1.0.0-rc.1]
+### Changed
+
+- Synchronized the live default-branch presentation after publication of `1.0.0-rc.1` (Release Candidate badges, exact published install command, security support wording, and published CHANGELOG date/release links) and added the local Published Artifact Verification command.
+
+## [1.0.0-rc.1] - 2027-01-02
 
 ### Added
 
@@ -52,3 +56,6 @@ No version has been published to an external Composer distribution yet. The entr
 ### Security
 
 - Dependency policy is fail-closed in `composer.json` (`advisories`, `malware`, `abandoned`) and verified by CI with Composer 2.11.3.
+
+[Unreleased]: https://github.com/maatify-php/php-currency/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/maatify-php/php-currency/releases/tag/v1.0.0-rc.1

@@ -8,11 +8,15 @@
   <img alt="Maatify.dev" src="https://www.maatify.dev/company-profile/maatify_logo_dark.svg">
 </picture>
 
-[![Status](https://img.shields.io/badge/Status-Development-blue)](README.md)
+[![Status](https://img.shields.io/badge/Status-Release%20Candidate-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.0.0--rc.1-blue)](https://packagist.org/packages/maatify/php-currency)
 [![PHP](https://img.shields.io/badge/PHP-%5E8.4-8892BF)](composer.json)
 [![License](https://img.shields.io/badge/License-Proprietary-green)](LICENSE)
 [![PHPStan Level Max](https://img.shields.io/badge/PHPStan-Level%20Max-brightgreen)](docs/CI_VERIFICATION.md)
 
+[![Packagist](https://img.shields.io/badge/Packagist-maatify%2Fphp--currency-orange)](https://packagist.org/packages/maatify/php-currency)
+[![Monthly Downloads](https://img.shields.io/packagist/dm/maatify/php-currency)](https://packagist.org/packages/maatify/php-currency)
+[![Total Downloads](https://img.shields.io/packagist/dt/maatify/php-currency)](https://packagist.org/packages/maatify/php-currency)
 [![Maatify Ecosystem](https://img.shields.io/badge/Maatify-Ecosystem-blueviolet)](https://github.com/Maatify-ltd)
 
 [![Usage Guide](https://img.shields.io/badge/Docs-Usage%20Guide-informational)](docs/guides/USAGE_GUIDE.md)
@@ -46,17 +50,13 @@ ISO 4217 currency management with direct PDO repositories: structural currencies
 
 ## Installation
 
-A published Composer release does not exist yet; the package identity is `maatify/php-currency`.
+Release Candidate `1.0.0-rc.1` is published on Packagist. Install the exact published pre-release:
 
-### Release Preparation State
+```bash
+composer require maatify/php-currency:1.0.0-rc.1
+```
 
-- Release Target: `1.0.0-rc.1`
-- Artifact lifecycle: Release Candidate (prepared)
-- Publication State at qualification: unpublished
-- Stable Support: none
-- Prepared installation target (resolves only after publication): `composer require maatify/php-currency:1.0.0-rc.1`
-
-The target above is prepared but not published; it resolves only after publication, through the approved Composer distribution source for that exact version. For source-based work, point a Composer path or VCS repository at this repository and resolve the package accordingly.
+This Release Candidate is prepared for the intended `1.0.0` Stable line and does not establish a Stable support line; see [SECURITY.md](SECURITY.md). For source-based work, point a Composer path or VCS repository at this repository and resolve the package accordingly.
 
 Create a fresh database and apply the package schema:
 

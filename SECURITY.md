@@ -5,16 +5,19 @@
 
 ## Supported versions
 
-No release has been published through an external Composer distribution yet. There is no supported Stable release line and no supported Release Candidate line. The default branch contains the current in-development implementation.
+No Stable release has been published yet. There is no supported Stable release line.
 
-## Release artifact identity
+The Release Candidate `1.0.0-rc.1` is published on Packagist for validation of the intended `1.0.0` Stable line. A SemVer Release Candidate does not establish a supported Stable release line or a supported Release Candidate support line.
 
-- Release Target: `1.0.0-rc.1`
-- Artifact lifecycle: Release Candidate (prepared)
-- Publication State at qualification: unpublished
+## Published Release Candidate
+
+- Version: `1.0.0-rc.1`
+- Distribution: https://packagist.org/packages/maatify/php-currency
+- GitHub Release: https://github.com/maatify-php/php-currency/releases/tag/v1.0.0-rc.1
+- Publication date: `2027-01-02`
 - Stable Support: none
 
-This identity describes a prepared Release Candidate and does not establish a supported Release Candidate or Stable line. Publication requires separate Owner Release Authorization and actual external availability.
+Security fixes for the Release Candidate are provided in the latest available revision of that exact pre-release line when needed; users must upgrade to the latest available revision before reporting a vulnerability.
 
 ## Reporting a vulnerability
 

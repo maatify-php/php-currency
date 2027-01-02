@@ -100,6 +100,24 @@ The CI-equivalent invocation is the `workflow_dispatch` workflow
 input, dispatch it at the candidate `main` commit, and it runs the same command
 against that exact SHA and records target, SHA, and outcome.
 
+## Published Artifact Verification (exact published version and qualified SHA)
+
+After external publication, Published Artifact Verification is separate from
+runtime Consumer Verification and from Release Artifact Verification:
+
+```bash
+COMPOSER_PHAR=/path/to/composer-2.11.3.phar bash scripts/verify-published-artifact.sh 1.0.0-rc.1 <qualified-sha>
+```
+
+The command reads exact-version metadata from Packagist, requires the exposed
+`dist` zip artifact and matching qualified SHA, installs the exact version in a
+clean external Composer root with isolated temporary `COMPOSER_HOME` and cache
+using pinned Composer 2.11.3, proves the observed `installation-source` is
+`dist` from Composer installed metadata, and verifies the installed package
+path, required/prohibited files, links, and byte correspondence against both
+the channel zipball and the release-qualified exact-SHA tree. The command
+records target, qualified SHA, observed mode, dist URL/reference, and result.
+
 ## GitHub Actions gates
 
 - `.github/workflows/governance.yml` → **`Governance Gate`** (stable name;

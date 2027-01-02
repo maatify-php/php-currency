@@ -6,6 +6,7 @@ namespace Maatify\Currency\Tests\Integration;
 
 use Maatify\Currency\Command\CreateCurrencyCommand;
 use Maatify\Currency\Command\CreateCurrencyContentCommand;
+use Maatify\Currency\Command\UpdateCurrencyCommand;
 use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentAlreadyExistsException;
 use PDOException;
@@ -32,8 +33,80 @@ final class SchemaConstraintsIntegrationTest extends CurrencyIntegrationTestCase
     {
         $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
 
-        $this->expectException(CurrencyCodeAlreadyExistsException::class);
-        $this->commands->create(new CreateCurrencyCommand('usd', '$', 2));
+        try {
+            $this->pdo->exec(
+                "INSERT INTO `maa_currency_currencies` (`code`, `symbol`, `decimal_places`) VALUES ('usd', '$', 2)",
+            );
+            self::fail('MySQL UNIQUE KEY on code must reject a case-insensitive duplicate.');
+        } catch (PDOException $e) {
+            self::assertSame('23000', (string) $e->getCode());
+            self::assertStringContainsString('1062', $e->getMessage());
+        }
+
+        try {
+            $this->commandRepository->create(new CreateCurrencyCommand('usd', '$', 2));
+            self::fail('Repository create must map duplicate-key 1062 to a typed conflict.');
+        } catch (CurrencyCodeAlreadyExistsException $e) {
+            self::assertStringContainsString('usd', $e->getMessage());
+        }
+
+        $other = $this->commandRepository->create(new CreateCurrencyCommand('EUR', '€', 2));
+        try {
+            $this->commandRepository->update(new UpdateCurrencyCommand($other->id, 'usd', '€', true, 2));
+            self::fail('Repository update must map duplicate-key 1062 to a typed conflict.');
+        } catch (CurrencyCodeAlreadyExistsException $e) {
+            self::assertStringContainsString('usd', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function database_enforces_decimal_places_and_content_length_boundaries(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('AAA', '$', 4));
+        self::assertSame(4, $currency->decimalPlaces);
+
+        $maxName = str_repeat('N', 50);
+        $maxLanguage = str_repeat('l', 16);
+        $content = $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, $maxLanguage, $maxName));
+        self::assertSame($maxName, $content->name);
+        self::assertSame($maxLanguage, $content->languageCode);
+
+        try {
+            $this->pdo->exec(
+                "INSERT INTO `maa_currency_currencies` (`code`, `symbol`, `decimal_places`) VALUES ('BBB', 'x', -1)",
+            );
+            self::fail('Negative decimal_places must be rejected by the database.');
+        } catch (PDOException $e) {
+            self::assertNotSame('', $e->getMessage());
+        }
+
+        try {
+            $this->pdo->exec(
+                "INSERT INTO `maa_currency_currency_contents` (`currency_id`, `language_code`, `name`) VALUES ({$currency->id}, 'en', '" . str_repeat('N', 51) . "')",
+            );
+            self::fail('Overlong content name must be rejected by the database.');
+        } catch (PDOException $e) {
+            self::assertMatchesRegularExpression('/data too long|constraint|check/i', $e->getMessage());
+        }
+
+        try {
+            $this->pdo->exec(
+                "INSERT INTO `maa_currency_currency_contents` (`currency_id`, `language_code`, `name`) VALUES ({$currency->id}, '" . str_repeat('l', 17) . "', 'Valid')",
+            );
+            self::fail('Overlong language_code must be rejected by the database.');
+        } catch (PDOException $e) {
+            self::assertMatchesRegularExpression('/data too long|constraint|check/i', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function content_identity_treats_collation_equivalent_language_with_trailing_space_as_duplicate(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, 'ar', 'Arabic'));
+
+        $this->expectException(CurrencyContentAlreadyExistsException::class);
+        $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, 'ar ', 'Duplicate'));
     }
 
     #[Test]
@@ -94,5 +167,21 @@ final class SchemaConstraintsIntegrationTest extends CurrencyIntegrationTestCase
 
         self::assertNull($this->queries->findContent($currency->id, null));
         self::assertNull($this->queries->findContent($currency->id, 'ar'));
+    }
+
+    #[Test]
+    public function updating_a_currency_id_cascades_to_its_content_rows(): void
+    {
+        $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, null, 'US Dollar'));
+
+        $newId = 424242;
+        $this->pdo->exec("UPDATE `maa_currency_currencies` SET `id` = {$newId} WHERE `id` = {$currency->id}");
+
+        self::assertNull($this->queries->findContent($currency->id, null));
+        $moved = $this->queries->findContent($newId, null);
+        self::assertNotNull($moved);
+        self::assertSame($newId, $moved->currencyId);
+        self::assertSame('US Dollar', $moved->name);
     }
 }

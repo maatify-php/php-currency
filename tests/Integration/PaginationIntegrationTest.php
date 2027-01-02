@@ -75,6 +75,15 @@ final class PaginationIntegrationTest extends CurrencyIntegrationTestCase
         self::assertSame(1, $byCode->filtered);
         self::assertSame('USD', $byCode->data[0]->code);
 
+        $usdId = $this->queries->getByCode('USD')->id;
+        $byId = $this->queries->paginateCurrencies(
+            new CurrencyListCriteriaDTO(id: $usdId),
+            new PageRequest(),
+        );
+        self::assertSame(1, $byId->filtered);
+        self::assertSame('USD', $byId->data[0]->code);
+        self::assertSame($usdId, $byId->data[0]->id);
+
         $byName = $this->queries->paginateCurrencies(
             new CurrencyListCriteriaDTO(name: 'Dollar', languageCode: null),
             new PageRequest(),
@@ -97,7 +106,7 @@ final class PaginationIntegrationTest extends CurrencyIntegrationTestCase
     }
 
     #[Test]
-    public function paginate_contents_filters_sorts_paginates_and_forbids_unknown_sort(): void
+    public function paginate_contents_filters_sorts_paginates_and_falls_back_for_unknown_sort(): void
     {
         $usd = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
         $eur = $this->commands->create(new CreateCurrencyCommand('EUR', '€', 2));

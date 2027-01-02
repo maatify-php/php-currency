@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
+use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyDecimalPlacesReader;
 use PDO;
 use PDOStatement;
@@ -24,6 +25,9 @@ final class PdoCurrencyDecimalPlacesReaderTest extends TestCase
         yield 'two' => ['2', 2];
         yield 'zero' => [0, 0];
         yield 'three' => ['3', 3];
+        yield 'numeric decimal string' => ['2.9', 2];
+        yield 'non-numeric string' => ['abc', null];
+        yield 'empty string' => ['', null];
         yield 'null column' => [null, null];
         yield 'no row' => [false, null];
     }
@@ -46,6 +50,18 @@ final class PdoCurrencyDecimalPlacesReaderTest extends TestCase
         $reader->decimalPlacesForCode("  usd \n");
 
         self::assertSame([':code' => 'USD'], $captured);
+    }
+
+    #[Test]
+    public function decimalPlacesForCode_throwsPersistenceExceptionWhenPrepareFails(): void
+    {
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn(false);
+
+        $this->expectException(CurrencyPersistenceException::class);
+        $this->expectExceptionMessage('PDO::prepare() failed');
+
+        (new PdoCurrencyDecimalPlacesReader($pdo))->decimalPlacesForCode('USD');
     }
 
     /** @param array<string, string>|null $captured */

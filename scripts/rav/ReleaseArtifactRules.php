@@ -104,6 +104,9 @@ final class ReleaseArtifactRules
                 || str_ends_with($lowerSegment, '.sublime-project')) {
                 return 'IDE project metadata file: ' . $segment;
             }
+            if (str_ends_with($lowerSegment, '.pem') || str_ends_with($lowerSegment, '.key')) {
+                return 'secret-like file: ' . $segment;
+            }
             if (str_ends_with($segment, '~')
                 || preg_match('/\.(?:swp|swo|swn|bak|tmp|log)$/i', $segment) === 1) {
                 return 'local task/editor artifact: ' . $segment;

@@ -45,6 +45,8 @@ final class ReleaseArtifactRulesTest extends TestCase
         yield 'Repository governance' => ['AGENTS.md'];
         yield 'Pinned standards directory' => ['docs/php-engineering-standards/STANDARDS_MANIFEST.md'];
         yield 'CI workflow directory' => ['.github/workflows/ci.yml'];
+        yield 'PEM certificate or key material' => ['certs/server.pem'];
+        yield 'Private key file' => ['certs/private.key'];
     }
 
     #[Test]

@@ -174,8 +174,9 @@ final readonly class PdoCurrencyCommandRepository implements CurrencyCommandRepo
      * Delegates all ordering movement to `maatify/php-persistence`'s
      * `ScopedOrderingManager::moveWithinScope`; the persistence API owns
      * clamping, scope locking, range shifting, transaction/savepoint ownership,
-     * and identifier validation. The manager owns its transaction and must be
-     * called outside active PDO transactions.
+     * and identifier validation. The manager owns the transaction when none is
+     * active and joins a caller-owned transaction through an operation-local
+     * savepoint without committing or rolling it back.
      */
     public function reorder(int $id, int $newOrder): bool
     {

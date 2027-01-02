@@ -13,6 +13,10 @@
 services:
   database:
     image: ${CURRENCY_INTEGRATION_DB_IMAGE:-mysql:8.4}
+    # Allow the disposable test database user to create temporary triggers for
+    # ordering regression tests without requiring SUPER.
+    command:
+      - --log-bin-trust-function-creators=1
     environment:
       MYSQL_ROOT_PASSWORD: ${CURRENCY_INTEGRATION_DB_PASSWORD:?set by scripts/with-integration-db.sh}
       MYSQL_DATABASE: currency_integration

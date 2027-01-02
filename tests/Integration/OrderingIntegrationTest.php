@@ -7,6 +7,7 @@ namespace Maatify\Currency\Tests\Integration;
 use Maatify\Currency\Command\CreateCurrencyCommand;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
+use Maatify\Currency\Exception\CurrencyPersistenceException;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -67,6 +68,67 @@ final class OrderingIntegrationTest extends CurrencyIntegrationTestCase
         self::assertSame(['EUR', 'USD'], $codes);
         self::assertSame($eur->id, $this->queries->getByCode('EUR')->id);
         self::assertSame($usd->id, $this->queries->getByCode('USD')->id);
+    }
+
+    #[Test]
+    public function max_display_order_returns_zero_for_an_empty_scope_and_tracks_the_highest_position(): void
+    {
+        self::assertSame(0, $this->reader->maxDisplayOrder());
+
+        $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $this->commands->create(new CreateCurrencyCommand('EUR', '€', 2));
+
+        self::assertSame(2, $this->reader->maxDisplayOrder());
+    }
+
+    #[Test]
+    public function reorder_joins_a_caller_owned_transaction_and_rollback_restores_order(): void
+    {
+        $usd = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $eur = $this->commands->create(new CreateCurrencyCommand('EUR', '€', 2));
+        self::assertSame(['USD', 'EUR'], $this->orderedCodes());
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->commands->reorder($eur->id, 1);
+            self::assertSame(['EUR', 'USD'], $this->orderedCodes());
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+        }
+
+        self::assertFalse($this->pdo->inTransaction());
+        self::assertSame(['USD', 'EUR'], $this->orderedCodes());
+        self::assertSame($usd->id, $this->queries->getByCode('USD')->id);
+    }
+
+    #[Test]
+    public function undone_ordering_move_for_existing_target_raises_persistence_exception(): void
+    {
+        $usd = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
+        $this->commands->create(new CreateCurrencyCommand('EUR', '€', 2));
+        $triggerName = 'trg_maa_currency_test_block_order_update';
+        $this->pdo->exec("DROP TRIGGER IF EXISTS `{$triggerName}`");
+        $this->pdo->exec(
+            "CREATE TRIGGER `{$triggerName}` BEFORE UPDATE ON `maa_currency_currencies` FOR EACH ROW SET NEW.`display_order` = IF(OLD.`id` = {$usd->id}, OLD.`display_order`, NEW.`display_order`), NEW.`updated_at` = OLD.`updated_at`",
+        );
+
+        try {
+            $this->commands->reorder($usd->id, 2);
+            self::fail('An undone ordering move for an existing target must raise CurrencyPersistenceException.');
+        } catch (CurrencyPersistenceException $e) {
+            self::assertStringContainsString('not applied', $e->getMessage());
+        } finally {
+            $this->pdo->exec("DROP TRIGGER IF EXISTS `{$triggerName}`");
+        }
+
+        $triggers = $this->pdo->query(
+            "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = '{$triggerName}'",
+        );
+        self::assertNotFalse($triggers);
+        self::assertSame(0, (int) $triggers->fetchColumn());
+        self::assertSame(['USD', 'EUR'], $this->orderedCodes());
     }
 
     /**

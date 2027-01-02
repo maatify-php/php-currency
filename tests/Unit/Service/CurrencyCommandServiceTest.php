@@ -17,6 +17,7 @@ use Maatify\Currency\Contract\CurrencyFinancialUsageCheckerInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
+use Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException;
 use Maatify\Currency\Exception\CurrencyContentNotFoundException;
 use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
 use Maatify\Currency\Exception\CurrencyNotFoundException;
@@ -292,6 +293,95 @@ final class CurrencyCommandServiceTest extends TestCase
     // ------------------------------------------------------------------ //
 
     #[Test]
+    public function update_rejectsMissingCurrencyWhenRepositoryHasNoWriteScope(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(CurrencyNotFoundException::class);
+        try {
+            $service->update(new UpdateCurrencyCommand(1, 'USD', '$', true, 2));
+        } finally {
+            self::assertSame([], $repo->updated);
+        }
+    }
+
+    #[Test]
+    public function update_rejectsCodeOwnedByAnotherCurrency(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService(
+            $repo,
+            new FakeQueryReader([self::currency(1, 'USD', 2), self::currency(2, 'EUR', 2)]),
+            new FakeUsageChecker(false),
+        );
+
+        $this->expectException(CurrencyCodeAlreadyExistsException::class);
+        try {
+            $service->update(new UpdateCurrencyCommand(1, 'eur', '$', true, 2));
+        } finally {
+            self::assertSame([], $repo->updated);
+        }
+    }
+
+    #[Test]
+    public function create_rejectsDuplicateCodeBeforePersistence(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService(
+            $repo,
+            new FakeQueryReader([self::currency(1, 'USD', 2)]),
+            null,
+        );
+
+        $this->expectException(CurrencyCodeAlreadyExistsException::class);
+        try {
+            $service->create(new CreateCurrencyCommand('usd', '$', 2));
+        } finally {
+            self::assertSame([], $repo->created);
+        }
+    }
+
+    // ------------------------------------------------------------------ //
+    //  updateStatus
+    // ------------------------------------------------------------------ //
+
+    #[Test]
+    public function updateStatus_updatesExistingCurrency(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService(
+            $repo,
+            new FakeQueryReader([self::currency(1, 'USD', 2)]),
+            null,
+        );
+
+        $updated = $service->updateStatus(new UpdateCurrencyStatusCommand(1, false));
+
+        self::assertCount(1, $repo->statusUpdates);
+        self::assertFalse($repo->statusUpdates[0]->isActive);
+        self::assertFalse($updated->isActive);
+    }
+
+    #[Test]
+    public function updateStatus_rejectsMissingCurrency(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(CurrencyNotFoundException::class);
+        try {
+            $service->updateStatus(new UpdateCurrencyStatusCommand(1, false));
+        } finally {
+            self::assertSame([], $repo->statusUpdates);
+        }
+    }
+
+    // ------------------------------------------------------------------ //
+    //  reorder
+    // ------------------------------------------------------------------ //
+
+    #[Test]
     public function reorder_rejectsNewOrderBelowOne(): void
     {
         $repo = new FakeCommandRepository();
@@ -336,7 +426,7 @@ final class CurrencyCommandServiceTest extends TestCase
     // ------------------------------------------------------------------ //
 
     #[Test]
-    public function createContent_requiresAnExistingCurrency(): void
+    public function createContent_createsContentForAnExistingCurrency(): void
     {
         $repo = new FakeCommandRepository();
         $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), null);
@@ -469,6 +559,9 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
     /** @var list<UpdateCurrencyContentCommand> */
     public array $updatedContents = [];
 
+    /** @var list<UpdateCurrencyStatusCommand> */
+    public array $statusUpdates = [];
+
     /** @var list<int> */
     public array $deletedContents = [];
 
@@ -493,7 +586,9 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
 
     public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
     {
-        throw new \LogicException('not used');
+        $this->statusUpdates[] = $command;
+
+        return self::dto($command->id, 'USD', 2, $command->isActive);
     }
 
     public function reorder(int $id, int $newOrder): bool
@@ -522,9 +617,9 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
         $this->deletedContents[] = $command->contentId;
     }
 
-    private static function dto(int $id, string $code, ?int $decimalPlaces): CurrencyDTO
+    private static function dto(int $id, string $code, ?int $decimalPlaces, bool $isActive = true): CurrencyDTO
     {
-        return new CurrencyDTO($id, $code, $code, true, 1, '2026-01-01 00:00:00', null, null, null, $decimalPlaces);
+        return new CurrencyDTO($id, $code, $code, $isActive, 1, '2026-01-01 00:00:00', null, null, null, $decimalPlaces);
     }
 }
 

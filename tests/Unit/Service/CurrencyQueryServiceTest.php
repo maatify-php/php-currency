@@ -7,8 +7,10 @@ namespace Maatify\Currency\Tests\Unit\Service;
 use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
 use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
+use Maatify\Currency\DTO\CurrencyDTO;
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
+use Maatify\Currency\Exception\CurrencyNotFoundException;
 use Maatify\Currency\Repository\CurrencyDecimalPlacesReaderInterface;
 use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
@@ -51,6 +53,54 @@ final class CurrencyQueryServiceTest extends TestCase
         self::assertSame([$item], $service->dropdownListAll('en')->items);
         self::assertSame([$item], $service->dropdownListActive('en')->items);
         self::assertSame(2, $service->decimalPlacesForCode('USD'));
+    }
+
+    #[Test]
+    public function consumer_reads_delegate_and_map_missing_entities_to_typed_not_found(): void
+    {
+        $dto = new CurrencyDTO(
+            7,
+            'USD',
+            '$',
+            true,
+            1,
+            '2026-01-01 00:00:00',
+            null,
+            'US Dollar',
+            'en',
+            2,
+        );
+        $reader = self::createStub(CurrencyQueryReaderInterface::class);
+        $reader->method('listActiveCurrencies')->willReturn([$dto]);
+        $reader->method('findById')->willReturnCallback(
+            static fn(int $id, ?string $languageCode = null): ?CurrencyDTO => $id === 7 ? $dto : null,
+        );
+        $reader->method('findByCode')->willReturnCallback(
+            static fn(string $code, ?string $languageCode = null): ?CurrencyDTO => $code === 'USD' ? $dto : null,
+        );
+
+        $service = new CurrencyQueryService(
+            $reader,
+            self::createStub(CurrencyDropdownQueryInterface::class),
+            self::createStub(CurrencyDecimalPlacesReaderInterface::class),
+        );
+
+        self::assertSame([$dto], $service->activeList('en'));
+        self::assertSame($dto, $service->getById(7, 'en'));
+        self::assertSame($dto, $service->getByCode('USD', 'en'));
+
+        try {
+            $service->getById(99, 'en');
+            self::fail('Missing currency id must raise CurrencyNotFoundException.');
+        } catch (CurrencyNotFoundException $e) {
+            self::assertStringContainsString('99', $e->getMessage());
+        }
+        try {
+            $service->getByCode('ZZZ', 'en');
+            self::fail('Missing currency code must raise CurrencyNotFoundException.');
+        } catch (CurrencyNotFoundException $e) {
+            self::assertStringContainsString('ZZZ', $e->getMessage());
+        }
     }
 
     #[Test]

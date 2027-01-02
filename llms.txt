@@ -1,0 +1,23 @@
+# Maatify Currency (maatify/currency)
+
+> ISO 4217 currency management with direct PDO repositories: structural currencies, exact-language content, management pagination, consumer and dropdown reads, and persistence-backed ordering.
+
+Use only the documented public contract below. Content visible in the repository is not a supported consumer contract: do not rely on `src/` internals, undocumented classes or methods, tests, fixtures, or contributor and standards files. If the documentation does not support a claim, do not infer it from implementation details.
+
+## Documentation
+
+- [README](README.md): package overview, requirements, installation, Quick Usage, and Public Runtime API overview.
+- [Package Reference](CURRENCY_PACKAGE_REFERENCE.md): the canonical stable public/runtime/behavioral package contract and complete Public Runtime API inventory.
+- [Usage Guide](docs/guides/USAGE_GUIDE.md): consumer integration workflows and boundaries.
+- [Examples](examples/): maintained examples that consume the documented Public API.
+- [Schema](schema/README.md): what the delivered `schema/currency.sql` creates and what it does not enforce.
+
+## Release and support
+
+- [CHANGELOG](CHANGELOG.md): release history and current unreleased changes.
+- [SECURITY](SECURITY.md): support status and private vulnerability-reporting route.
+
+## Optional
+
+- [Contributing Guide](CONTRIBUTING.md): local verification and contribution process.
+- [Code of Conduct](CODE_OF_CONDUCT.md): community rules and conduct reporting.

@@ -67,7 +67,7 @@ jobs:
           git checkout -- composer.json
 
       - name: PHP syntax validation (§8)
-        run: find src tests scripts -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+        run: find src tests scripts examples -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
 
       - name: PHPStan level max (§8)
         run: vendor/bin/phpstan analyse --no-progress
@@ -78,6 +78,10 @@ jobs:
 
       - name: PHPUnit complete maintained suite (§8)
         run: vendor/bin/phpunit --display-all-issues --fail-on-all-issues
+
+      - name: Example smoke execution on disposable MySQL (§8, §10.2)
+        if: matrix.php == '8.4'
+        run: bash scripts/with-integration-db.sh bash scripts/verify-examples.sh
 
       - name: Explicit whitespace verification (§8)
         env:

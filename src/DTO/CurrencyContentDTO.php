@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Maatify\Currency\DTO;
 
 use JsonSerializable;
-use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
+use Maatify\Currency\Exception\CurrencyHydrationException;
 
 /**
  * Immutable read-model for a stored currency content row.
@@ -30,16 +30,17 @@ final readonly class CurrencyContentDTO implements JsonSerializable
 
     /**
      * @param array<string, mixed> $row
+     * @throws CurrencyHydrationException when a required field is missing, mistyped, or out of range
      */
     public static function fromRow(array $row): self
     {
         return new self(
-            id: self::int($row['id']),
-            currencyId: self::int($row['currency_id']),
-            languageCode: self::nullableString($row['language_code'] ?? null),
-            name: self::string($row['name']),
-            createdAt: self::string($row['created_at']),
-            updatedAt: self::nullableString($row['updated_at'] ?? null),
+            id: self::positiveId($row['id'] ?? null, 'id'),
+            currencyId: self::positiveId($row['currency_id'] ?? null, 'currency_id'),
+            languageCode: self::nullableNonBlankString($row['language_code'] ?? null, 'language_code'),
+            name: self::nonBlankString($row['name'] ?? null, 'name'),
+            createdAt: self::nonBlankString($row['created_at'] ?? null, 'created_at'),
+            updatedAt: self::nullableNonBlankString($row['updated_at'] ?? null, 'updated_at'),
         );
     }
 
@@ -65,30 +66,48 @@ final readonly class CurrencyContentDTO implements JsonSerializable
         ];
     }
 
-    private static function int(mixed $value): int
+    private static function int(mixed $value, string $field): int
     {
         if (is_int($value)) {
             return $value;
         }
-        if (is_numeric($value)) {
+        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/', $value) === 1) {
             return (int) $value;
         }
-        throw CurrencyInvalidArgumentException::unexpectedType('int field', $value);
+        throw CurrencyHydrationException::invalidField($field);
     }
 
-    private static function string(mixed $value): string
+    private static function positiveId(mixed $value, string $field): int
+    {
+        $int = self::int($value, $field);
+        if ($int < 1 || $int > 4294967295) {
+            throw CurrencyHydrationException::invalidField($field);
+        }
+        return $int;
+    }
+
+    private static function string(mixed $value, string $field): string
     {
         if (is_string($value)) {
             return $value;
         }
-        throw CurrencyInvalidArgumentException::unexpectedType('string field', $value);
+        throw CurrencyHydrationException::invalidField($field);
     }
 
-    private static function nullableString(mixed $value): ?string
+    private static function nonBlankString(mixed $value, string $field): string
+    {
+        $string = self::string($value, $field);
+        if (trim($string) === '') {
+            throw CurrencyHydrationException::invalidField($field);
+        }
+        return $string;
+    }
+
+    private static function nullableNonBlankString(mixed $value, string $field): ?string
     {
         if ($value === null) {
             return null;
         }
-        return self::string($value);
+        return self::nonBlankString($value, $field);
     }
 }

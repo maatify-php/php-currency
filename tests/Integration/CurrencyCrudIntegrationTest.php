@@ -203,7 +203,7 @@ final class CurrencyCrudIntegrationTest extends CurrencyIntegrationTestCase
     }
 
     #[Test]
-    public function repository_content_write_failures_are_typed_and_possibly_wrapped(): void
+    public function repository_content_write_failures_and_changed_state_outcomes(): void
     {
         $currency = $this->commands->create(new CreateCurrencyCommand('USD', '$', 2));
 
@@ -216,12 +216,16 @@ final class CurrencyCrudIntegrationTest extends CurrencyIntegrationTestCase
 
         $content = $this->commands->createContent(new CreateCurrencyContentCommand($currency->id, null, 'US Dollar'));
 
-        try {
-            $this->commandRepository->updateContent(new UpdateCurrencyContentCommand(999999, 'Missing'));
-            self::fail('Direct update of missing content must raise a typed not-found.');
-        } catch (CurrencyContentNotFoundException $e) {
-            self::assertStringContainsString('999999', $e->getMessage());
-        }
+        // Repository false is a changed-state outcome, not missing-target proof.
+        self::assertFalse($this->commandRepository->updateContent(new UpdateCurrencyContentCommand(999999, 'Missing')));
+        self::assertFalse($this->commandRepository->updateContent(new UpdateCurrencyContentCommand($content->id, 'US Dollar')));
+        self::assertTrue($this->commandRepository->updateContent(new UpdateCurrencyContentCommand($content->id, 'US Dollar Updated')));
+        self::assertFalse($this->commandRepository->updateContent(new UpdateCurrencyContentCommand($content->id, 'US Dollar Updated')));
+        self::assertTrue($this->commandRepository->updateContent(new UpdateCurrencyContentCommand($content->id, 'US Dollar')));
+        self::assertTrue($this->commandRepository->updateStatus(new UpdateCurrencyStatusCommand($currency->id, false)));
+        self::assertFalse($this->commandRepository->updateStatus(new UpdateCurrencyStatusCommand($currency->id, false)));
+        self::assertFalse($this->commandRepository->updateStatus(new UpdateCurrencyStatusCommand(999999, false)));
+        self::assertFalse($this->commandRepository->deleteContent(new DeleteCurrencyContentCommand(999999)));
 
         try {
             $this->commandRepository->updateContent(new UpdateCurrencyContentCommand($content->id, str_repeat('X', 51)));

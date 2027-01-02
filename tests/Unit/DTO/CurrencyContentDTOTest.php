@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Maatify\Currency\Tests\Unit\DTO;
 
 use Maatify\Currency\DTO\CurrencyContentDTO;
-use Maatify\Currency\Exception\CurrencyInvalidArgumentException;
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -73,11 +73,17 @@ final class CurrencyContentDTOTest extends TestCase
     public static function invalidRows(): iterable
     {
         yield 'non-numeric id' => [['id' => 'abc']];
+        yield 'zero id' => [['id' => 0]];
+        yield 'negative id' => [['id' => '-3']];
         yield 'non-numeric currency_id' => [['currency_id' => ['bad']]];
+        yield 'zero currency_id' => [['currency_id' => '0']];
         yield 'non-string language_code' => [['language_code' => 123]];
+        yield 'blank language_code' => [['language_code' => '   ']];
         yield 'non-string name' => [['name' => 123]];
+        yield 'blank name' => [['name' => '   ']];
         yield 'non-string created_at' => [['created_at' => null]];
         yield 'non-string updated_at' => [['updated_at' => 123]];
+        yield 'blank updated_at' => [['updated_at' => '']];
     }
 
     /**
@@ -89,9 +95,9 @@ final class CurrencyContentDTOTest extends TestCase
     {
         try {
             CurrencyContentDTO::fromRow(array_merge(self::row(), $override));
-            self::fail('Malformed row values must raise CurrencyInvalidArgumentException.');
-        } catch (CurrencyInvalidArgumentException $e) {
-            self::assertStringContainsString('unexpected type', $e->getMessage());
+            self::fail('Malformed row values must raise CurrencyHydrationException.');
+        } catch (CurrencyHydrationException $e) {
+            self::assertStringContainsString('Stored field', $e->getMessage());
         }
     }
 }

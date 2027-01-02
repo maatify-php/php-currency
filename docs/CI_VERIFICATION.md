@@ -1,4 +1,4 @@
-# Local and CI Verification — `maatify/currency`
+# Local and CI Verification — `maatify/php-currency`
 
 This document records the repository-owned local contract equivalent to the CI
 gates under `CI_WORKFLOW_STANDARD.md` (§2.1, §18): every required gate has a
@@ -40,8 +40,9 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
    `composer update --no-interaction --prefer-dist --no-progress` on the actual
    PHP platform and restores `composer.json` (§5, §6, §23.3).
 5. `composer check-platform-reqs` without any platform bypass (§5, §7.1).
-6. `php -l` over every PHP file under `src/`, `tests/`, `scripts/`, and
-   `examples/` (§8).
+6. `php -l` over every package-owned PHP file under `src/`, `tests/`,
+   `scripts/`, `examples/`, and the root `.php-cs-fixer.php` tool configuration
+   (§8).
 7. `vendor/bin/phpstan analyse --no-progress` — level max over `src/`, `tests/`,
    and `examples/`, without baseline or suppressions (§8, §21).
 8. `vendor/bin/php-cs-fixer fix --dry-run --diff` — non-mutating code-style
@@ -60,7 +61,7 @@ COMPOSER_PHAR=/tmp/composer.phar bash scripts/verify-local.sh
     (§11).
 12. `bash scripts/verify-consumer.sh` — external Consumer Verification Harness:
     creates a clean Composer consumer root outside the Package root, resolves
-    and installs `maatify/currency` as a Composer dependency, proves production
+    and installs `maatify/php-currency` as a Composer dependency, proves production
     PSR-4 autoload, applies the installed artifact's `schema/currency.sql`, and
     runs a public-API workflow; executes twice, each time against fresh
     disposable MySQL with full teardown; requires Docker and `COMPOSER_PHAR`
@@ -105,7 +106,7 @@ with a repeated run), and the Consumer Verification Harness
 The Consumer Verification Harness (`scripts/verify-consumer.sh` +
 `scripts/cvh/run-consumer.sh` + `tests/Consumer/consumer-workflow.php`) is an
 independent external-consumer proof under `TESTING_STANDARD §3.4`: it runs the
-workflow through a separate Composer consumer root with `maatify/currency`
+workflow through a separate Composer consumer root with `maatify/php-currency`
 installed as a dependency under production autoload only, uses
 `schema/currency.sql` from the installed artifact, does not rely on
 `autoload-dev`, the test namespace, or the Package repository environment, and

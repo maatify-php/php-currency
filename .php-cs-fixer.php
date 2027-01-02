@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Formatting baseline for maatify/currency: php-cs-fixer's non-risky
+ * Formatting baseline for maatify/php-currency: php-cs-fixer's non-risky
  * @PER-CS3x0 preset over src/, scripts/, tests/, and examples/.
  */
 

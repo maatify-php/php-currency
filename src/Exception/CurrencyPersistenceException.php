@@ -9,8 +9,9 @@ use Maatify\Exceptions\Exception\System\SystemMaatifyException;
 
 /**
  * Thrown when a low-level PDO storage operation fails inside the currency
- * infrastructure layer (PDO prepare/execution/fetch failure) or when an
- * ordering move is reported as undone for an existing target.
+ * infrastructure layer (PDO prepare/execution/fetch failure), when a created
+ * row's generated integer identity cannot be verified, or when an ordering
+ * move is reported as undone for an existing target.
  *
  * PDO failures are wrapped at repository boundaries with the original
  * `PDOException` preserved as `previous`. Arbitrary Throwables are not
@@ -49,6 +50,15 @@ final class CurrencyPersistenceException extends SystemMaatifyException implemen
     public static function fromPdoException(\PDOException $e): self
     {
         return new self($e->getMessage(), 0, $e);
+    }
+
+    /**
+     * Reports that a successful INSERT did not yield a verifiable positive
+     * integer identity within the documented identifier range.
+     */
+    public static function invalidCreatedIdentity(): self
+    {
+        return new self('The database did not return a valid positive integer identity for the created row.');
     }
 
     /**

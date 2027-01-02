@@ -1,10 +1,10 @@
 # Usage Guide
 
-This guide shows how a Host application consumes `maatify/currency`. The technical contract — the complete Public Runtime API and its guarantees — is owned by the [Package Reference](../../CURRENCY_PACKAGE_REFERENCE.md); this guide does not redefine it. Runnable code is in [`examples/`](../../examples/).
+This guide shows how a Host application consumes `maatify/php-currency`. The technical contract — the complete Public Runtime API and its guarantees — is owned by the [Package Reference](../../CURRENCY_PACKAGE_REFERENCE.md); this guide does not redefine it. Runnable code is in [`examples/`](../../examples/).
 
 ## Fit
 
-Use `maatify/currency` when your Host needs ISO 4217 currency records stored in MySQL through its own PDO connection, with:
+Use `maatify/php-currency` when your Host needs ISO 4217 currency records stored in MySQL through its own PDO connection, with:
 
 - structural currency rows (code, symbol, minor units, activation, display order);
 - unlocalized and exact-language currency names with explicit `NULL`/language identity, without implicit fallback; and
@@ -120,7 +120,7 @@ $commands->deleteContent(new DeleteCurrencyContentCommand($base->id));
 
 ## 5. Management pagination
 
-- **Input:** `CurrencyListCriteriaDTO` / `CurrencyContentListCriteriaDTO` plus `maatify/php-persistence` `PageRequest(page, perPage, sortBy, sortDirection)`.
+- **Input:** `CurrencyListCriteriaDTO` / `CurrencyContentListCriteriaDTO` plus `maatify/php-persistence` `PageRequest(page, perPage, sortBy, sortDirection)`. Criteria constructors validate supplied filters (non-blank text, three-letter ASCII code, positive id), and `paginateContents()` requires a positive `currencyId`; invalid input raises `CurrencyInvalidArgumentException` before persistence.
 - **Public call:** `CurrencyManagementQueryServiceInterface::paginateCurrencies($criteria, $pageRequest)` / `paginateContents($currencyId, $criteria, $pageRequest)`.
 - **Result:** `PageResultDTO` canonically carrying `data`, `page`, `perPage`, `total`, `filtered`, pagination metadata, and resolved sort key/direction.
 - **Boundary:** pagination mechanics are delegated to `PdoPaginator` (`maatify/php-persistence`); the Package owns criteria, SQL, row mapping, and visibility. Currency page size defaults to 20 (min 1, max 200); default sort `display_order ASC`, tie `id ASC`; currency sort keys `id`, `code`, `symbol`, `display_order`, `name`, `is_active`. Content page default sort `id ASC`; allowed keys `id`, `language_code`, `name`. `total` is the unfiltered collection count and `filtered` is the criteria-matching count; count and data are separate reads with no cross-read snapshot guarantee.
@@ -141,7 +141,7 @@ $page = $queries->paginateCurrencies(
 - **Input:** optional exact nullable `languageCode`, currency id/code, or currency code for decimal places.
 - **Public call:** `activeList()`, `getById()`, `getByCode()`, `dropdownFindById()`, `dropdownFindByCode()`, `dropdownListAll()`, `dropdownListActive()`, `decimalPlacesForCode()`.
 - **Result:** `list<CurrencyDTO>`, `CurrencyDTO`, nullable `CurrencyDropdownItemDTO`, `CurrencyDropdownCollectionDTO`, or `?int` decimal places.
-- **Boundary:** exact nullable content matching applies everywhere; missing content yields `name = null`/`hasContent() = false`, never a silent fallback. Dropdown queries are ordered `display_order ASC, id ASC`; `dropdownListActive` returns active rows only and all dropdown lists are unbounded. `decimalPlacesForCode` trims/uppercases the code and returns null when unknown or unconfigured, independent of `is_active`.
+- **Boundary:** exact nullable content matching applies everywhere; missing content yields `name = null`/`hasContent() = false`, never a silent fallback. Positive identifiers and non-blank non-null language codes are validated at the service entry point. Dropdown queries are ordered `display_order ASC, id ASC`; `dropdownListActive` returns active rows only and all dropdown lists are unbounded. `decimalPlacesForCode` trims/uppercases the code and returns null when unknown or unconfigured, independent of `is_active`.
 
 ```php
 $active = $queries->activeList('ar');
@@ -151,10 +151,10 @@ $places = $queries->decimalPlacesForCode('usd');
 
 ## 7. Reorder
 
-- **Input:** currency id and positive target position (`newOrder >= 1`).
+- **Input:** positive currency id and positive target position (`id >= 1`, `newOrder >= 1`).
 - **Public call:** `CurrencyCommandServiceInterface::reorder($id, $newOrder)`.
 - **Result:** `void`; order moves or is already at the requested/clamped position.
-- **Boundary:** movement delegates to `maatify/php-persistence` Ordering (`ScopedOrderingManager::moveWithinScope`); clamping, range shifting, scope locking, and transaction/savepoint ownership belong to persistence. Repository returns `bool` (`false` only for a missing target); the service converts it to `CurrencyNotFoundException`. `newOrder < 1` raises `CurrencyInvalidArgumentException`.
+- **Boundary:** movement delegates to `maatify/php-persistence` Ordering (`ScopedOrderingManager::moveWithinScope`); clamping, range shifting, scope locking, and transaction/savepoint ownership belong to persistence. Repository returns `bool` (`false` only for a missing target); the service converts it to `CurrencyNotFoundException`. Invalid `id` or `newOrder < 1` raises `CurrencyInvalidArgumentException`.
 
 ```php
 $commands->reorder($currency->id, 1);
@@ -163,9 +163,11 @@ $commands->reorder($currency->id, 1);
 ## 8. Failures and transactions
 
 - All package-defined failures implement `Maatify\Currency\Exception\CurrencyExceptionInterface` and extend `maatify/exceptions` families. Catch specific exceptions or the marker; see the Package Reference for the complete table.
+- Repository outcomes: `create()`/`createContent()` return verified generated integer identities; `update()`/`updateStatus()`/`updateContent()` return changed-state booleans (`false` is not proof of absence); `deleteContent()` returns whether a row was deleted; `reorder()` returns `false` only for a proven missing target.
 - Duplicate identities: `CurrencyCodeAlreadyExistsException` (currency code) and `CurrencyContentAlreadyExistsException` (exact content identity).
 - Missing identities: `CurrencyNotFoundException` and `CurrencyContentNotFoundException`.
-- Validation and protection: `CurrencyInvalidArgumentException` (blank required command field, non-positive Host ID, invalid three-letter code, decimal places outside 0..4, `newOrder < 1`, unexpected DTO row type) and `CurrencyPrecisionLockedException`.
+- Validation and protection: `CurrencyInvalidArgumentException` (blank required command/criteria/query field, non-positive Host ID, invalid three-letter code, decimal places outside 0..4, invalid criteria filter, `newOrder < 1`) and `CurrencyPrecisionLockedException`.
+- Stored-data integrity: `CurrencyHydrationException` when a persisted row or scalar has a missing, mistyped, or out-of-range value; rows are never silently skipped or cast.
 - Storage/ordering: `CurrencyPersistenceException` wraps PDO prepare/execution/fetch failures with the original `PDOException` preserved as `previous`, and covers an ordering move reported as undone for an existing target. MySQL duplicate-key failures (`errorInfo` SQLSTATE `23000`, driver code `1062`) map to the named conflict exceptions with the original driver exception preserved as `previous`; other PDO failures are not classified as conflicts.
 - External throwables: exceptions from delegated `maatify/php-persistence` operations (`OrderingExecutionException`, `TransactionExecutionException`, `PaginationExecutionException`, and related package exceptions) and exceptions raised by your `CurrencyFinancialUsageCheckerInterface` callback propagate unchanged; they are not package-defined exceptions and do not implement `CurrencyExceptionInterface`. Arbitrary `Throwable` instances are not blindly wrapped.
 - The Host owns its transaction on the provided PDO. Operations that use `PdoTransactionRunner` (cursor creation, locked update/status, ordering) join a caller-owned transaction and do not commit it; standalone calls commit their own transaction. For a live **MySQL** connection, use the schema shipped for this repository on a fresh database; do not reuse data from earlier schema drafts.
@@ -190,4 +192,4 @@ php examples/01-create-currency-and-content.php
 
 `CURRENCY_EXAMPLE_AUTOLOAD` may name another Composer autoloader; the default is `vendor/autoload.php` relative to the repository root. `scripts/with-integration-db.sh` owns the temporary Compose project lifecycle (`compose.integration.yaml`) for the smoke gate.
 
-For external-consumer verification, `scripts/verify-consumer.sh` (and `composer verify:consumer`) creates a clean Composer consumer project outside the Package root, installs `maatify/currency` as a dependency using its production autoload, applies the installed artifact's `schema/currency.sql`, and runs the documented public API workflow twice from clean states against disposable MySQL.
+For external-consumer verification, `scripts/verify-consumer.sh` (and `composer verify:consumer`) creates a clean Composer consumer project outside the Package root, installs `maatify/php-currency` as a dependency using its production autoload, applies the installed artifact's `schema/currency.sql`, and runs the documented public API workflow twice from clean states against disposable MySQL.

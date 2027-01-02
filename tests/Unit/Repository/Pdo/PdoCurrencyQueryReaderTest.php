@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Maatify\Currency\Tests\Unit\Repository\Pdo;
 
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\Pdo\PdoCurrencyQueryReader;
 use PDO;
@@ -158,18 +159,16 @@ final class PdoCurrencyQueryReaderTest extends TestCase
     }
 
     /** @return iterable<string, array{mixed, int}> */
-    public static function maxDisplayOrderValues(): iterable
+    public static function validMaxDisplayOrderValues(): iterable
     {
         yield 'numeric string' => ['5', 5];
         yield 'integer zero' => [0, 0];
-        yield 'non-numeric string' => ['not-a-number', 0];
-        yield 'boolean false' => [false, 0];
-        yield 'null' => [null, 0];
+        yield 'max unsigned int' => ['4294967295', 4294967295];
     }
 
     #[Test]
-    #[DataProvider('maxDisplayOrderValues')]
-    public function maxDisplayOrder_maps_the_scalar_and_falls_back_to_zero(mixed $value, int $expected): void
+    #[DataProvider('validMaxDisplayOrderValues')]
+    public function maxDisplayOrder_maps_valid_scalars(mixed $value, int $expected): void
     {
         $stmt = self::createStub(PDOStatement::class);
         $stmt->method('execute')->willReturn(true);
@@ -179,6 +178,33 @@ final class PdoCurrencyQueryReaderTest extends TestCase
         $pdo->method('prepare')->willReturn($stmt);
 
         self::assertSame($expected, (new PdoCurrencyQueryReader($pdo))->maxDisplayOrder());
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function malformedMaxDisplayOrderValues(): iterable
+    {
+        yield 'non-numeric string' => ['not-a-number'];
+        yield 'decimal string' => ['5.5'];
+        yield 'negative' => [-1];
+        yield 'out of range' => ['4294967296'];
+        yield 'boolean false' => [false];
+        yield 'null' => [null];
+    }
+
+    #[Test]
+    #[DataProvider('malformedMaxDisplayOrderValues')]
+    public function maxDisplayOrder_throws_hydration_failure_for_malformed_scalars(mixed $value): void
+    {
+        $stmt = self::createStub(PDOStatement::class);
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('fetchColumn')->willReturn($value);
+
+        $pdo = self::createStub(PDO::class);
+        $pdo->method('prepare')->willReturn($stmt);
+
+        $this->expectException(CurrencyHydrationException::class);
+
+        (new PdoCurrencyQueryReader($pdo))->maxDisplayOrder();
     }
 
     #[Test]

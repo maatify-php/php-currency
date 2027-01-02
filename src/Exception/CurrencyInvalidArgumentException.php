@@ -16,7 +16,6 @@ use Maatify\Exceptions\Exception\Validation\InvalidArgumentMaatifyException;
  *   - a blank required command field
  *   - a non-positive Host identifier
  *   - a currency code that is not three ASCII letters
- *   - an unexpected value type in a DTO row-casting helper
  *
  * Family  : Validation
  * HTTP    : 400
@@ -61,18 +60,6 @@ final class CurrencyInvalidArgumentException extends InvalidArgumentMaatifyExcep
     {
         return new self(
             sprintf('decimal_places must be an integer between 0 and 4, got %d.', $given),
-        );
-    }
-
-    /** Creates the validation failure for an unexpected value type in a DTO row field. */
-    public static function unexpectedType(string $field, mixed $value): self
-    {
-        return new self(
-            sprintf(
-                'Field "%s" has unexpected type %s.',
-                $field,
-                get_debug_type($value),
-            ),
         );
     }
 }

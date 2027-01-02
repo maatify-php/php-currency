@@ -8,6 +8,7 @@ use Maatify\Currency\Criteria\CurrencyContentListCriteriaDTO;
 use Maatify\Currency\Criteria\CurrencyListCriteriaDTO;
 use Maatify\Currency\DTO\CurrencyContentDTO;
 use Maatify\Currency\DTO\CurrencyDTO;
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\CurrencyQueryReaderInterface;
 use Maatify\PhpPersistence\Pagination\Config\PaginationConfig;
@@ -467,6 +468,18 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
             throw CurrencyPersistenceException::fromPdoException($e);
         }
 
-        return is_numeric($val) ? (int) $val : 0;
+        if (is_int($val)) {
+            $int = $val;
+        } elseif (is_string($val) && preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/', $val) === 1) {
+            $int = (int) $val;
+        } else {
+            throw CurrencyHydrationException::invalidField('display_order');
+        }
+
+        if ($int < 0 || $int > 4294967295) {
+            throw CurrencyHydrationException::invalidField('display_order');
+        }
+
+        return $int;
     }
 }

@@ -33,12 +33,17 @@ No version has been published to an external Composer distribution yet. The entr
 - Example smoke execution resets the package tables before each example so every example starts from a clean state and the result is independent of execution order or prior runs.
 - Aligned durable repository documentation with Documentation Lifecycle §2.1 (English `docs/CI_VERIFICATION.md`, `AGENTS.md`, `STANDARDS_MANIFEST.md`, and `docs/decisions/DECISIONS_INDEX.md`) and completed README section architecture (`Architecture Guarantees` and `Exception and Error Propagation`) per Library Presentation §10.
 - Made all Command objects `final readonly` self-validating value objects per Package Building §8: constructors validate three-letter ASCII ISO 4217 codes, non-blank required text, positive Host IDs, and `decimalPlaces` 0..4 (or null where allowed); removed duplicate decimal validation from `CurrencyCommandService` and documented the database boundary for lengths and uniqueness.
+- Aligned the Composer package identity with Composer Package Standard §7.1 (`maatify/php-currency`), added `.gitattributes` archive exclusions for repository-governance/development tooling assets per §26, and extended CI/local syntax validation to the root PHP tool configuration per CI Workflow §8.
+- Aligned Command Repository return contracts with Package Building §10: `create()`/`createContent()` return verified generated integer identities with `lastInsertId()` range/row verification; `update()`/`updateStatus()`/`updateContent()` return documented changed-state booleans; `deleteContent()` returns whether a row was deleted; services read rows back and never infer absence from zero changed rows.
+- Added strict stored-row hydration across DTOs, dropdown reads, decimal-places reads, and aggregate reads: malformed or out-of-range stored values raise `CurrencyHydrationException` instead of coercing, truncating, or silently skipping rows.
+- Added constructor validation to management Criteria DTOs and positive-ID/blank-language validation to query service entry points, plus positive-ID validation for `reorder()`.
 
 ### Fixed
 
 - Content identity now distinguishes `NULL` language from every non-NULL language using a collation-equivalent generated identity digest.
 - Ordering creation and reorder operations delegate to `maatify/php-persistence`; the command repository returns `bool` for reorder and no longer relies on a local shifting implementation.
 - Standalone currency creation uses bounded persistence deadlock replay (up to 3 MySQL deadlocks) and maps residual PDO failures to `CurrencyPersistenceException` with the original exception preserved, including when a caller-owned transaction is joined without replay.
+- Fixed dropdown hydration to preserve stored text values and stop silently dropping malformed rows; scalar decimal/display-order reads reject malformed stored values as hydration failures.
 - Hardened the exception contract per Package Building §7: all PDO storage failures across repositories are wrapped consistently as `CurrencyPersistenceException` preserving the original `PDOException`, duplicate-key classification uses MySQL `errorInfo` SQLSTATE `23000` plus driver code `1062` with the original exception preserved as `previous` on conflict exceptions, and arbitrary `Throwable` instances are no longer blindly wrapped; shared `maatify/php-persistence` exceptions and Host callback throwables propagate unchanged and are documented as external throwables.
 
 ### Security

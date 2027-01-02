@@ -52,8 +52,9 @@ final class CurrencyCommandServiceTest extends TestCase
     #[DataProvider('validPrecisions')]
     public function create_acceptsPrecisionBetweenZeroAndFour(int $precision): void
     {
-        $repo = new FakeCommandRepository();
-        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+        $reader = new FakeQueryReader();
+        $repo = new FakeCommandRepository($reader);
+        $service = new CurrencyCommandService($repo, $reader, null);
 
         $service->create(new CreateCurrencyCommand('jpy', '¥', $precision));
 
@@ -296,12 +297,9 @@ final class CurrencyCommandServiceTest extends TestCase
     #[Test]
     public function updateStatus_updatesExistingCurrency(): void
     {
-        $repo = new FakeCommandRepository();
-        $service = new CurrencyCommandService(
-            $repo,
-            new FakeQueryReader([self::currency(1, 'USD', 2)]),
-            null,
-        );
+        $reader = new FakeQueryReader([self::currency(1, 'USD', 2)]);
+        $repo = new FakeCommandRepository($reader);
+        $service = new CurrencyCommandService($repo, $reader, null);
 
         $updated = $service->updateStatus(new UpdateCurrencyStatusCommand(1, false));
 
@@ -343,6 +341,20 @@ final class CurrencyCommandServiceTest extends TestCase
     }
 
     #[Test]
+    public function reorder_rejectsNonPositiveId(): void
+    {
+        $repo = new FakeCommandRepository();
+        $service = new CurrencyCommandService($repo, new FakeQueryReader(), null);
+
+        $this->expectException(CurrencyInvalidArgumentException::class);
+        try {
+            $service->reorder(0, 1);
+        } finally {
+            self::assertSame([], $repo->reordered);
+        }
+    }
+
+    #[Test]
     public function reorder_delegatesToRepositoryAndAcceptsMovedOrNoopTrue(): void
     {
         $repo = new FakeCommandRepository();
@@ -375,8 +387,9 @@ final class CurrencyCommandServiceTest extends TestCase
     #[Test]
     public function createContent_createsContentForAnExistingCurrency(): void
     {
-        $repo = new FakeCommandRepository();
-        $service = new CurrencyCommandService($repo, new FakeQueryReader([self::currency(1, 'USD', 2)]), null);
+        $reader = new FakeQueryReader([self::currency(1, 'USD', 2)]);
+        $repo = new FakeCommandRepository($reader);
+        $service = new CurrencyCommandService($repo, $reader, null);
 
         $content = $service->createContent(new CreateCurrencyContentCommand(1, 'ar', 'دولار أمريكي'));
 
@@ -417,9 +430,10 @@ final class CurrencyCommandServiceTest extends TestCase
     #[Test]
     public function updateContent_updatesExistingContent(): void
     {
-        $repo = new FakeCommandRepository();
         $content = new CurrencyContentDTO(5, 1, null, 'Old', '2026-01-01 00:00:00', null);
-        $service = new CurrencyCommandService($repo, new FakeQueryReader([], [$content]), null);
+        $reader = new FakeQueryReader([], [$content]);
+        $repo = new FakeCommandRepository($reader);
+        $service = new CurrencyCommandService($repo, $reader, null);
 
         $updated = $service->updateContent(new UpdateCurrencyContentCommand(5, 'New'));
 
@@ -517,25 +531,59 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
 
     public bool $reorderResult = true;
 
-    public function create(CreateCurrencyCommand $command): CurrencyDTO
+    public function __construct(private readonly ?FakeQueryReader $reader = null) {}
+
+    public function create(CreateCurrencyCommand $command): int
     {
         $this->created[] = $command;
+        $currency = self::dto(99, $command->code, $command->decimalPlaces, $command->isActive);
+        $this->reader?->saveCurrency($currency);
 
-        return self::dto(99, $command->code, $command->decimalPlaces);
+        return 99;
     }
 
-    public function update(UpdateCurrencyCommand $command): CurrencyDTO
+    public function update(UpdateCurrencyCommand $command): bool
     {
         $this->updated[] = $command;
+        $existing = $this->reader?->findById($command->id);
+        if ($existing !== null) {
+            $this->reader->saveCurrency(new CurrencyDTO(
+                $command->id,
+                $command->code,
+                $command->symbol,
+                $command->isActive,
+                $existing->displayOrder,
+                $existing->createdAt,
+                '2026-01-02 00:00:00',
+                $existing->name,
+                $existing->languageCode,
+                $command->decimalPlaces ?? $existing->decimalPlaces,
+            ));
+        }
 
-        return self::dto($command->id, $command->code, $command->decimalPlaces);
+        return true;
     }
 
-    public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO
+    public function updateStatus(UpdateCurrencyStatusCommand $command): bool
     {
         $this->statusUpdates[] = $command;
+        $existing = $this->reader?->findById($command->id);
+        if ($existing !== null) {
+            $this->reader->saveCurrency(new CurrencyDTO(
+                $command->id,
+                $existing->code,
+                $existing->symbol,
+                $command->isActive,
+                $existing->displayOrder,
+                $existing->createdAt,
+                '2026-01-02 00:00:00',
+                $existing->name,
+                $existing->languageCode,
+                $existing->decimalPlaces,
+            ));
+        }
 
-        return self::dto($command->id, 'USD', 2, $command->isActive);
+        return true;
     }
 
     public function reorder(int $id, int $newOrder): bool
@@ -545,23 +593,40 @@ final class FakeCommandRepository implements CurrencyCommandRepositoryInterface
         return $this->reorderResult;
     }
 
-    public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
+    public function createContent(CreateCurrencyContentCommand $command): int
     {
         $this->createdContents[] = $command;
+        $this->reader?->saveContent(
+            new CurrencyContentDTO(5, $command->currencyId, $command->languageCode, $command->name, '2026-01-01 00:00:00', null),
+        );
 
-        return new CurrencyContentDTO(5, $command->currencyId, $command->languageCode, $command->name, '2026-01-01 00:00:00', null);
+        return 5;
     }
 
-    public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
+    public function updateContent(UpdateCurrencyContentCommand $command): bool
     {
         $this->updatedContents[] = $command;
+        $existing = $this->reader?->findContentById($command->contentId);
+        if ($existing !== null) {
+            $this->reader->saveContent(new CurrencyContentDTO(
+                $command->contentId,
+                $existing->currencyId,
+                $existing->languageCode,
+                $command->name,
+                $existing->createdAt,
+                '2026-01-02 00:00:00',
+            ));
+        }
 
-        return new CurrencyContentDTO($command->contentId, 1, null, $command->name, '2026-01-01 00:00:00', null);
+        return true;
     }
 
-    public function deleteContent(DeleteCurrencyContentCommand $command): void
+    public function deleteContent(DeleteCurrencyContentCommand $command): bool
     {
         $this->deletedContents[] = $command->contentId;
+        $this->reader?->removeContent($command->contentId);
+
+        return true;
     }
 
     private static function dto(int $id, string $code, ?int $decimalPlaces, bool $isActive = true): CurrencyDTO
@@ -577,9 +642,43 @@ final class FakeQueryReader implements CurrencyQueryReaderInterface
      * @param list<CurrencyContentDTO> $contents
      */
     public function __construct(
-        private readonly array $rows = [],
-        private readonly array $contents = [],
+        private array $rows = [],
+        private array $contents = [],
     ) {}
+
+    public function saveCurrency(CurrencyDTO $currency): void
+    {
+        foreach ($this->rows as $index => $row) {
+            if ($row->id === $currency->id) {
+                $this->rows[$index] = $currency;
+
+                return;
+            }
+        }
+
+        $this->rows[] = $currency;
+    }
+
+    public function saveContent(CurrencyContentDTO $content): void
+    {
+        foreach ($this->contents as $index => $row) {
+            if ($row->id === $content->id) {
+                $this->contents[$index] = $content;
+
+                return;
+            }
+        }
+
+        $this->contents[] = $content;
+    }
+
+    public function removeContent(int $contentId): void
+    {
+        $this->contents = array_values(array_filter(
+            $this->contents,
+            static fn(CurrencyContentDTO $content): bool => $content->id !== $contentId,
+        ));
+    }
 
     public function findById(int $id, ?string $languageCode = null): ?CurrencyDTO
     {

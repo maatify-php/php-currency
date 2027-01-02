@@ -1,4 +1,4 @@
-# Code of Conduct — maatify/currency
+# Code of Conduct — maatify/php-currency
 
 [![Maatify PHP Currency](https://img.shields.io/badge/Maatify-PHP_Currency-blue?style=for-the-badge)](https://github.com/maatify-php/php-currency)
 [![Maatify Ecosystem](https://img.shields.io/badge/Maatify-Ecosystem-9C27B0?style=for-the-badge)](https://github.com/Maatify-ltd)

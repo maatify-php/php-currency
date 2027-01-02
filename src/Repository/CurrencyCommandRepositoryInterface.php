@@ -20,6 +20,17 @@ use Maatify\Currency\DTO\CurrencyDTO;
  * `language_code` is the single unlocalized identity. The Host owns semantic
  * language validation and locale/fallback policy.
  *
+ * Mutation outcomes are documented per method:
+ * - `create()` and `createContent()` return the created row's stable integer
+ *   identity, verified from `lastInsertId()` and the persisted row.
+ * - `update()`, `updateStatus()`, and `updateContent()` return whether the
+ *   UPDATE changed a row (`true` = changed, `false` = no row changed because
+ *   the target was missing or the supplied values already matched). A `false`
+ *   result is not by itself proof of target absence.
+ * - `deleteContent()` returns whether a row was deleted.
+ * - `reorder()` returns `false` only when the target is proven missing in the
+ *   ordering scope.
+ *
  * PDO storage failures are wrapped in `CurrencyPersistenceException` preserving
  * the original `PDOException`; exceptions from delegated
  * `maatify/php-persistence` operations propagate unchanged.
@@ -31,33 +42,46 @@ interface CurrencyCommandRepositoryInterface
     // ================================================================== //
 
     /**
-     * Inserts one structural currency row and returns its persisted DTO.
+     * Inserts one structural currency row and returns its generated positive
+     * integer identity (`1..4294967295`, the schema's `INT UNSIGNED` range).
      *
      * Display order is assigned by the persistence Ordering API; a duplicate
-     * normalized code raises `CurrencyCodeAlreadyExistsException`.
+     * normalized code raises `CurrencyCodeAlreadyExistsException`. The
+     * identity is validated from `lastInsertId()` and verified against the
+     * persisted row before returning.
      *
+     * @return int the created currency row identity
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
-     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
+     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException when the inserted row cannot be read back
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails or the generated identity is invalid
      */
-    public function create(CreateCurrencyCommand $command): CurrencyDTO;
+    public function create(CreateCurrencyCommand $command): int;
 
     /**
      * Full update of the structural currency row.
      *
-     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
+     * Returns `true` when the UPDATE changed the row and `false` when no row
+     * changed (missing target or identical stored values). `false` is not proof
+     * of target absence; the Service establishes existence separately.
+     *
+     * @return bool changed-state mutation outcome (never a missing-target result)
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
-    public function update(UpdateCurrencyCommand $command): CurrencyDTO;
+    public function update(UpdateCurrencyCommand $command): bool;
 
     /**
-     * Updates only the active flag of an existing currency and returns the
-     * persisted DTO; a missing row raises `CurrencyNotFoundException`.
+     * Updates only the active flag of an existing currency.
      *
-     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
+     * Returns `true` when the UPDATE changed the row and `false` when no row
+     * changed (missing target or the flag already had the requested value).
+     * `false` is not proof of target absence; the Service establishes existence
+     * separately.
+     *
+     * @return bool changed-state mutation outcome (never a missing-target result)
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
-    public function updateStatus(UpdateCurrencyStatusCommand $command): CurrencyDTO;
+    public function updateStatus(UpdateCurrencyStatusCommand $command): bool;
 
     /**
      * Standalone position change — delegates movement to
@@ -79,27 +103,40 @@ interface CurrencyCommandRepositoryInterface
 
     /**
      * Creates one content row for the exact `(currency_id, language_code)`
-     * identity. A duplicate identity fails with
-     * `CurrencyContentAlreadyExistsException`.
+     * identity and returns its generated positive integer identity
+     * (`1..4294967295`, the schema's `INT UNSIGNED` range).
      *
+     * A duplicate identity fails with `CurrencyContentAlreadyExistsException`.
+     * The identity is validated from `lastInsertId()` and verified against the
+     * persisted row before returning.
+     *
+     * @return int the created content row identity
      * @throws \Maatify\Currency\Exception\CurrencyContentAlreadyExistsException
      * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException when the inserted row cannot be read back
-     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
+     * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails or the generated identity is invalid
      */
-    public function createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO;
+    public function createContent(CreateCurrencyContentCommand $command): int;
 
     /**
-     * Replaces the name of an existing content row. Returns the updated row.
+     * Replaces the name of an existing content row.
      *
-     * @throws \Maatify\Currency\Exception\CurrencyContentNotFoundException
+     * Returns `true` when the UPDATE changed the row and `false` when no row
+     * changed (missing target or the name already matched). `false` is not
+     * proof of target absence; the Service establishes existence separately.
+     *
+     * @return bool changed-state mutation outcome (never a missing-target result)
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
-    public function updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO;
+    public function updateContent(UpdateCurrencyContentCommand $command): bool;
 
     /**
      * Deletes an existing content row by its content id.
      *
+     * Returns `true` when the successful DELETE removed one row and `false`
+     * when no row matched the content id.
+     *
+     * @return bool deletion outcome
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
-    public function deleteContent(DeleteCurrencyContentCommand $command): void;
+    public function deleteContent(DeleteCurrencyContentCommand $command): bool;
 }

@@ -34,6 +34,7 @@ interface CurrencyCommandServiceInterface
      * `createContent()`.
      *
      * @throws \Maatify\Currency\Exception\CurrencyCodeAlreadyExistsException
+     * @throws \Maatify\Currency\Exception\CurrencyNotFoundException when the created row cannot be read back
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when persistence fails, including exhausted concurrent deadlock replay
      */
     public function create(CreateCurrencyCommand $command): CurrencyDTO;
@@ -63,7 +64,7 @@ interface CurrencyCommandServiceInterface
      * Moves a currency to a new display-order position.
      *
      * @throws \Maatify\Currency\Exception\CurrencyNotFoundException
-     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when newOrder < 1
+     * @throws \Maatify\Currency\Exception\CurrencyInvalidArgumentException when id < 1 or newOrder < 1
      * @throws \Maatify\Currency\Exception\CurrencyPersistenceException when PDO storage fails
      */
     public function reorder(int $id, int $newOrder): void;

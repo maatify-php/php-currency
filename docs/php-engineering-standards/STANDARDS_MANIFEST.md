@@ -1,6 +1,6 @@
-# STANDARDS_MANIFEST — maatify/currency
+# STANDARDS_MANIFEST — maatify/php-currency
 
-Selective Pinned Adoption record for the `maatify/currency` library. This file is a local inventory/resolver record, not a Standard, Profile, or parallel source of rules.
+Selective Pinned Adoption record for the `maatify/php-currency` library. This file is a local inventory/resolver record, not a Standard, Profile, or parallel source of rules.
 
 ## Adoption Metadata
 

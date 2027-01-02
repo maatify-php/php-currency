@@ -46,7 +46,7 @@ ISO 4217 currency management with direct PDO repositories: structural currencies
 
 ## Installation
 
-A published Composer release does not exist yet; the package identity is `maatify/currency`. For source-based work, point a Composer path or VCS repository at this repository and resolve the package accordingly.
+A published Composer release does not exist yet; the package identity is `maatify/php-currency`. For source-based work, point a Composer path or VCS repository at this repository and resolve the package accordingly.
 
 Create a fresh database and apply the package schema:
 
@@ -110,13 +110,16 @@ The Package is framework-agnostic. The Host wires the services and owns the PDO 
 - **Ordering:** `create()` allocates `display_order` with `getNextPositionForUpdate()` inside `PdoTransactionRunner`; `reorder()` delegates to `ScopedOrderingManager::moveWithinScope`. Clamping, shifting, scope locking, and transaction/savepoint ownership stay in `maatify/php-persistence`.
 - **Pagination:** management lists use `PdoPaginator`, `PageRequest`, and `PageResultDTO` from `maatify/php-persistence`; the Package owns criteria, SQL, row mapping, and visibility.
 - **Financial protection:** changing `code` or a configured `decimal_places` on a financially used currency is refused with `CurrencyPrecisionLockedException`; no bound `CurrencyFinancialUsageCheckerInterface` fails closed.
-- **Command validation:** `final readonly` command objects validate their own input contract in constructors (three-letter ASCII ISO 4217 code, non-blank required text, positive Host IDs, `decimalPlaces` 0..4 when supplied); schema length and uniqueness constraints remain the final persistence boundary.
+- **Command and criteria validation:** `final readonly` command objects validate their own input contract in constructors (three-letter ASCII ISO 4217 code, non-blank required text, positive Host IDs, `decimalPlaces` 0..4 when supplied), management criteria reject invalid filter values, and query entry points reject non-positive IDs or blank non-null language codes. Schema length and uniqueness constraints remain the final persistence boundary.
+- **Repository contracts and hydration:** repository `create()`/`createContent()` return verified generated integer identities; mutation methods return documented changed-state/deleted/missing-target booleans. Stored-row hydration validates types and ranges and raises `CurrencyHydrationException` for malformed persisted data instead of coercing or silently skipping rows.
 - **Schema:** only two package-owned tables exist (`maa_currency_currencies`, `maa_currency_currency_contents`); currencies are hidden with `is_active = 0`, and currencies are never soft-deleted.
 
 ## Architecture Guarantees
 
 - Single-capability, framework-agnostic Package: the Host wires services and PDO repositories explicitly. There are no container bindings, HTTP routes, controllers, or global state.
 - Public contracts: mutations, consumer reads, management reads, dropdown/decimal reads, and the Host financial usage boundary are declared by interfaces; concrete PDO classes implement them behind those contracts.
+- Explicit persistence outcomes: command repositories return verified generated identities for creation and documented changed-state/deleted/missing-target booleans for mutations; services read rows back and never infer target absence from zero changed rows alone.
+- Strict hydration: DTO and dropdown/scalar reads validate stored representations and ranges, failing closed with `CurrencyHydrationException` on malformed data.
 - SQL ownership: all SQL stays in `Repository/Pdo/`; services and DTOs do not depend on PDO or table shapes.
 - Storage isolation: the canonical schema owns exactly two `maa_currency_` tables, defines no Host or language-table foreign keys or joins, and delegates ordering, pagination, and transaction mechanics to `maatify/php-persistence`.
 
@@ -126,7 +129,7 @@ Package-defined failures implement `CurrencyExceptionInterface` and extend `maat
 
 PDO storage failures from package repositories are wrapped in `CurrencyPersistenceException` with the original `PDOException` preserved as `previous`. A documented MySQL duplicate-key failure (`errorInfo` SQLSTATE `23000`, driver code `1062`) on the code/content unique constraints maps to `CurrencyCodeAlreadyExistsException` or `CurrencyContentAlreadyExistsException` with the original driver exception preserved as `previous`. Arbitrary `Throwable` instances are not blindly wrapped.
 
-External throwables from delegated `maatify/php-persistence` operations (`OrderingExecutionException`, `TransactionExecutionException`, `PaginationExecutionException`, and related package exceptions) and exceptions raised by the Host-provided `CurrencyFinancialUsageCheckerInterface` callback propagate unchanged; they are not package-defined exceptions and do not implement `CurrencyExceptionInterface`.
+Malformed stored data raises `CurrencyHydrationException` (System, HTTP 500) and invalid query/criteria input raises `CurrencyInvalidArgumentException` (Validation, HTTP 400). External throwables from delegated `maatify/php-persistence` operations (`OrderingExecutionException`, `TransactionExecutionException`, `PaginationExecutionException`, and related package exceptions) and exceptions raised by the Host-provided `CurrencyFinancialUsageCheckerInterface` callback propagate unchanged; they are not package-defined exceptions and do not implement `CurrencyExceptionInterface`.
 
 ## Security and Trust Boundaries
 

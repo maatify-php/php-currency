@@ -6,6 +6,7 @@ namespace Maatify\Currency\Repository\Pdo;
 
 use Maatify\Currency\DTO\CurrencyDropdownCollectionDTO;
 use Maatify\Currency\DTO\CurrencyDropdownItemDTO;
+use Maatify\Currency\Exception\CurrencyHydrationException;
 use Maatify\Currency\Exception\CurrencyPersistenceException;
 use Maatify\Currency\Repository\CurrencyDropdownQueryInterface;
 use PDO;
@@ -103,10 +104,7 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
     {
         $items = [];
         foreach ($this->fetchAllAssoc($stmt) as $row) {
-            $item = $this->hydrateItem($row);
-            if ($item !== null) {
-                $items[] = $item;
-            }
+            $items[] = $this->hydrateItem($row);
         }
 
         return new CurrencyDropdownCollectionDTO($items);
@@ -114,50 +112,109 @@ final class PdoCurrencyDropdownQuery implements CurrencyDropdownQueryInterface
 
     /**
      * @param array<string, mixed> $row
+     * @throws CurrencyHydrationException when the stored row is malformed
      */
-    private function hydrateItem(array $row): ?CurrencyDropdownItemDTO
+    private function hydrateItem(array $row): CurrencyDropdownItemDTO
     {
-        $id = $row['id'] ?? null;
-        $name = $row['name'] ?? null;
-        $code = $row['code'] ?? null;
-        $symbol = $row['symbol'] ?? null;
-        $isActive = $row['is_active'] ?? null;
-        $decimalPlaces = $row['decimal_places'] ?? null;
-        $languageCode = $row['content_language_code'] ?? null;
-
-        if (!is_int($id) && !is_string($id)) {
-            return null;
-        }
-
-        if ($name !== null && !is_string($name)) {
-            return null;
-        }
-
-        if (!is_string($code) || trim($code) === '') {
-            return null;
-        }
-
-        if (!is_string($symbol) || trim($symbol) === '') {
-            return null;
-        }
-
-        if (!is_int($isActive) && !is_string($isActive)) {
-            return null;
-        }
-
-        if ($languageCode !== null && !is_string($languageCode)) {
-            return null;
-        }
+        $id = self::positiveId($row['id'] ?? null, 'id');
+        $name = self::nullableNonBlankString($row['name'] ?? null, 'name');
+        $code = self::code($row['code'] ?? null);
+        $symbol = self::nonBlankString($row['symbol'] ?? null, 'symbol');
+        $isActive = self::activeFlag($row['is_active'] ?? null);
+        $decimalPlaces = self::nullableDecimalPlaces($row['decimal_places'] ?? null);
+        $languageCode = self::nullableString($row['content_language_code'] ?? null, 'content_language_code');
 
         return new CurrencyDropdownItemDTO(
-            id: (int) $id,
-            name: $name === null ? null : trim($name),
-            code: trim($code),
-            symbol: trim($symbol),
-            isActive: (int) $isActive,
-            decimalPlaces: is_int($decimalPlaces) || is_string($decimalPlaces) ? (int) $decimalPlaces : null,
+            id: $id,
+            name: $name,
+            code: $code,
+            symbol: $symbol,
+            isActive: $isActive,
+            decimalPlaces: $decimalPlaces,
             languageCode: $languageCode,
         );
+    }
+
+    private static function int(mixed $value, string $field): int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/', $value) === 1) {
+            return (int) $value;
+        }
+        throw CurrencyHydrationException::invalidField($field);
+    }
+
+    private static function positiveId(mixed $value, string $field): int
+    {
+        $int = self::int($value, $field);
+        if ($int < 1 || $int > 4294967295) {
+            throw CurrencyHydrationException::invalidField($field);
+        }
+        return $int;
+    }
+
+    private static function activeFlag(mixed $value): int
+    {
+        if (in_array($value, [0, 1, '0', '1'], true)) {
+            return $value === 1 || $value === '1' ? 1 : 0;
+        }
+        throw CurrencyHydrationException::invalidField('is_active');
+    }
+
+    private static function nullableDecimalPlaces(mixed $value): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+        $int = self::int($value, 'decimal_places');
+        if ($int < 0 || $int > 4) {
+            throw CurrencyHydrationException::invalidField('decimal_places');
+        }
+        return $int;
+    }
+
+    private static function string(mixed $value, string $field): string
+    {
+        if (is_string($value)) {
+            return $value;
+        }
+        throw CurrencyHydrationException::invalidField($field);
+    }
+
+    private static function nonBlankString(mixed $value, string $field): string
+    {
+        $string = self::string($value, $field);
+        if (trim($string) === '') {
+            throw CurrencyHydrationException::invalidField($field);
+        }
+        return $string;
+    }
+
+    private static function code(mixed $value): string
+    {
+        $code = self::string($value, 'code');
+        if (preg_match('/\A[A-Za-z]{3}\z/', $code) !== 1) {
+            throw CurrencyHydrationException::invalidField('code');
+        }
+        return $code;
+    }
+
+    private static function nullableString(mixed $value, string $field): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        return self::string($value, $field);
+    }
+
+    private static function nullableNonBlankString(mixed $value, string $field): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        return self::nonBlankString($value, $field);
     }
 
     private function prepareOrFail(string $sql): PDOStatement

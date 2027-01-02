@@ -1,4 +1,4 @@
-# Maatify Currency (maatify/currency)
+# Maatify Currency (maatify/php-currency)
 
 > ISO 4217 currency management with direct PDO repositories: structural currencies, exact-language content, management pagination, consumer and dropdown reads, and persistence-backed ordering.
 

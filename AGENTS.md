@@ -1,6 +1,6 @@
-# AGENTS.md — maatify/currency
+# AGENTS.md — maatify/php-currency
 
-This repository is a standalone Composer library (`maatify/currency`) using
+This repository is a standalone Composer library (`maatify/php-currency`) using
 **Selective Pinned Adoption** from the central source
 `maatify-php/php-engineering-standards`.
 

@@ -1,4 +1,4 @@
-# Decision Index — maatify/currency
+# Decision Index — maatify/php-currency
 
 | Decision ID | Title | Status | Scope / Concern | Decision Record | Canonical Contract / Current Owner | Supersedes | Superseded By |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -1,0 +1,12 @@
+# Repository-development governance and tooling assets are kept in Git but
+# excluded from Composer/VCS distribution archives (Composer Package Standard §26).
+/.agents/ export-ignore
+/.claude/ export-ignore
+/docs/php-engineering-standards/ export-ignore
+/AGENTS.md export-ignore
+/.github/ export-ignore
+/.gitignore export-ignore
+/.php-cs-fixer.php export-ignore
+/phpstan.neon export-ignore
+/phpunit.xml export-ignore
+/.gitattributes export-ignore

@@ -1,8 +1,8 @@
-# Contributing to maatify/currency
+# Contributing to maatify/php-currency
 
-`maatify/currency` owns structural ISO 4217 currency persistence, exact-language currency content, management pagination, consumer/dropdown reads, and ordering integration backed by MySQL through `maatify/php-persistence`. Language availability, fallback/locale policy, database credentials, access control, and presentation/reporting remain Host responsibilities. See the [Package Reference](CURRENCY_PACKAGE_REFERENCE.md) and [active decisions](docs/decisions/DECISIONS_INDEX.md).
+`maatify/php-currency` owns structural ISO 4217 currency persistence, exact-language currency content, management pagination, consumer/dropdown reads, and ordering integration backed by MySQL through `maatify/php-persistence`. Language availability, fallback/locale policy, database credentials, access control, and presentation/reporting remain Host responsibilities. See the [Package Reference](CURRENCY_PACKAGE_REFERENCE.md) and [active decisions](docs/decisions/DECISIONS_INDEX.md).
 
-Contribute reproducible bug reports, documentation corrections, test coverage, or changes within the Package's approved scope. Discuss changes to architecture, public contracts, schema guarantees, or package boundaries before implementation, following the decision process in [AGENTS.md](AGENTS.md).
+Contribute reproducible bug reports, documentation corrections, test coverage, or changes within the Package's approved scope. Discuss changes to architecture, public contracts, schema guarantees, or package boundaries before implementation, following the decision process in [AGENTS.md](https://github.com/maatify-php/php-currency/blob/main/AGENTS.md).
 
 ## Local verification
 

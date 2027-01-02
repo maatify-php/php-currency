@@ -36,6 +36,17 @@ COMPOSER_PHAR="$(cd "$(dirname "${COMPOSER_PHAR}")" && pwd)/$(basename "${COMPOS
 export COMPOSER_PHAR
 composer_phar() { php "${COMPOSER_PHAR}" "$@"; }
 
+COMPOSER_JSON="${REPO_ROOT}/composer.json"
+COMPOSER_JSON_BACKUP="$(mktemp)"
+cp "${COMPOSER_JSON}" "${COMPOSER_JSON_BACKUP}"
+restore_composer_json() {
+    if [ -f "${COMPOSER_JSON_BACKUP}" ]; then
+        cp "${COMPOSER_JSON_BACKUP}" "${COMPOSER_JSON}"
+        rm -f "${COMPOSER_JSON_BACKUP}"
+    fi
+}
+trap restore_composer_json EXIT
+
 echo "==> PHP interpreter verification (§7.1)"
 php scripts/check-interpreter.php "$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')" --require-stable
 
@@ -45,17 +56,22 @@ php scripts/check-php-constraint.php
 echo "==> Composer validate --strict (§5)"
 composer_phar validate --strict
 
-echo "==> Dependency resolution (§5, §6)"
+echo "==> Dependency resolution on actual PHP platform (§5, §6, §23.3)"
+composer_phar config --unset platform.php
 composer_phar update --no-interaction --prefer-dist --no-progress
 
 echo "==> Composer platform requirements (§5, §7.1)"
 composer_phar check-platform-reqs
+restore_composer_json
 
 echo "==> PHP syntax validation (§8)"
 find src tests scripts -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
 
 echo "==> PHPStan level max (§8)"
 vendor/bin/phpstan analyse --no-progress
+
+echo "==> Code style dry-run (§8)"
+vendor/bin/php-cs-fixer fix --dry-run --diff
 
 echo "==> PHPUnit complete maintained suite (§8)"
 vendor/bin/phpunit --display-all-issues --fail-on-all-issues

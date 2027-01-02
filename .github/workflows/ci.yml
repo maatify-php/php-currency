@@ -59,16 +59,22 @@ jobs:
           php "${COMPOSER_PHAR}" validate --strict
           php scripts/check-php-constraint.php
 
-      - name: Resolve latest compatible dependencies on actual PHP platform (§5, §6)
+      - name: Resolve latest compatible dependencies on actual PHP platform (§5, §6, §23.3)
         run: |
+          php "${COMPOSER_PHAR}" config --unset platform.php
           php "${COMPOSER_PHAR}" update --no-interaction --prefer-dist --no-progress
           php "${COMPOSER_PHAR}" check-platform-reqs
+          git checkout -- composer.json
 
       - name: PHP syntax validation (§8)
         run: find src tests scripts -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
 
       - name: PHPStan level max (§8)
         run: vendor/bin/phpstan analyse --no-progress
+
+      - name: Code style dry-run (§8)
+        if: matrix.php == '8.4'
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
 
       - name: PHPUnit complete maintained suite (§8)
         run: vendor/bin/phpunit --display-all-issues --fail-on-all-issues
@@ -173,7 +179,9 @@ jobs:
               exit 1
             fi
           done
+          php "${COMPOSER_PHAR}" config --unset platform.php
           php "${COMPOSER_PHAR}" update --no-interaction --prefer-dist --no-progress
+          git checkout -- composer.json
           php "${COMPOSER_PHAR}" audit --no-interaction --abandoned=fail
 
       - name: Install pinned actionlint 1.7.7 (§10, §12)

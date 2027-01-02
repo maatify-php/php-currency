@@ -42,15 +42,15 @@ final readonly class CurrencyDTO implements JsonSerializable
     public static function fromRow(array $row): self
     {
         return new self(
-            id:            self::int($row['id']),
-            code:          self::string($row['code']),
-            symbol:        self::string($row['symbol']),
-            isActive:      self::bool($row['is_active']),
-            displayOrder:  self::int($row['display_order']),
-            createdAt:     self::string($row['created_at']),
-            updatedAt:     self::nullableString($row['updated_at'] ?? null),
-            name:          self::nullableString($row['name'] ?? null),
-            languageCode:  self::nullableString($row['content_language_code'] ?? null),
+            id: self::int($row['id']),
+            code: self::string($row['code']),
+            symbol: self::string($row['symbol']),
+            isActive: self::bool($row['is_active']),
+            displayOrder: self::int($row['display_order']),
+            createdAt: self::string($row['created_at']),
+            updatedAt: self::nullableString($row['updated_at'] ?? null),
+            name: self::nullableString($row['name'] ?? null),
+            languageCode: self::nullableString($row['content_language_code'] ?? null),
             decimalPlaces: self::nullableInt($row['decimal_places'] ?? null),
         );
     }

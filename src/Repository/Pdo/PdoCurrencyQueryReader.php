@@ -103,7 +103,7 @@ final class PdoCurrencyQueryReader implements CurrencyQueryReaderInterface
         $this->executeWithParams($stmt, $joinParams);
 
         return array_map(
-            static fn (array $row): CurrencyDTO => CurrencyDTO::fromRow($row),
+            static fn(array $row): CurrencyDTO => CurrencyDTO::fromRow($row),
             $this->fetchAllAssoc($stmt),
         );
     }

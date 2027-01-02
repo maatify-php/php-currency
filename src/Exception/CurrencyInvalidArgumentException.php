@@ -17,8 +17,7 @@ use Maatify\Exceptions\Exception\Validation\InvalidArgumentMaatifyException;
  * HTTP    : 400
  * Category: VALIDATION
  */
-final class CurrencyInvalidArgumentException extends InvalidArgumentMaatifyException
-    implements CurrencyExceptionInterface
+final class CurrencyInvalidArgumentException extends InvalidArgumentMaatifyException implements CurrencyExceptionInterface
 {
     public static function invalidDisplayOrder(int $given): self
     {

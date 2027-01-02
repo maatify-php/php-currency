@@ -14,8 +14,7 @@ use Maatify\Exceptions\Exception\Conflict\GenericConflictMaatifyException;
  * HTTP    : 409
  * Category: CONFLICT
  */
-final class CurrencyContentAlreadyExistsException extends GenericConflictMaatifyException
-    implements CurrencyExceptionInterface
+final class CurrencyContentAlreadyExistsException extends GenericConflictMaatifyException implements CurrencyExceptionInterface
 {
     public static function for(int $currencyId, ?string $languageCode): self
     {

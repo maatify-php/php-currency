@@ -31,6 +31,7 @@ No version has been published to an external Composer distribution yet. The entr
 - Removed the runtime dependency on `maatify/php-language-core`; language identity is Host-owned and the Package performs no implicit language fallback.
 - Updated the canonical Package Reference at `CURRENCY_PACKAGE_REFERENCE.md` and added the presentation files, Usage Guide, examples, and `llms.txt`.
 - Example smoke execution resets the package tables before each example so every example starts from a clean state and the result is independent of execution order or prior runs.
+- Aligned durable repository documentation with Documentation Lifecycle §2.1 (English `docs/CI_VERIFICATION.md`, `AGENTS.md`, `STANDARDS_MANIFEST.md`, and `docs/decisions/DECISIONS_INDEX.md`) and completed README section architecture (`Architecture Guarantees` and `Exception and Error Propagation`) per Library Presentation §10.
 
 ### Fixed
 

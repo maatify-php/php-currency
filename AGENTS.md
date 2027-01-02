@@ -1,25 +1,41 @@
 # AGENTS.md — maatify/currency
 
-هذا المستودع مكتبة Composer مستقلة (`maatify/currency`) تعتمد **Selective Pinned Adoption** من المصدر المركزي `maatify-php/php-engineering-standards`.
+This repository is a standalone Composer library (`maatify/currency`) using
+**Selective Pinned Adoption** from the central source
+`maatify-php/php-engineering-standards`.
 
-## سلطة المعايير والسياق
+## Standards and context authority
 
-- **سجل الاعتماد المكتمل:** [`docs/php-engineering-standards/STANDARDS_MANIFEST.md`](docs/php-engineering-standards/STANDARDS_MANIFEST.md).
-- **عقد الاعتماد:** [`docs/php-engineering-standards/standards/STANDARDS_ADOPTION_STANDARD_AR.md`](docs/php-engineering-standards/standards/STANDARDS_ADOPTION_STANDARD_AR.md).
-- **فهرس القرارات الدائمة:** [`docs/decisions/DECISIONS_INDEX.md`](docs/decisions/DECISIONS_INDEX.md).
-- المعايير الهندسية المنطبقة و`Pinned Operational Assets Set` مسجلة في الـManifest وحدها. لا تُجلب معايير أو Skills من `main` أو أي مرجع متحرك، ولا تُنسخ Profiles أو Standards غير منطبقة.
+- **Completed adoption record:** [`docs/php-engineering-standards/STANDARDS_MANIFEST.md`](docs/php-engineering-standards/STANDARDS_MANIFEST.md).
+- **Adoption contract:** [`docs/php-engineering-standards/standards/STANDARDS_ADOPTION_STANDARD_AR.md`](docs/php-engineering-standards/standards/STANDARDS_ADOPTION_STANDARD_AR.md).
+- **Durable decision index:** [`docs/decisions/DECISIONS_INDEX.md`](docs/decisions/DECISIONS_INDEX.md).
+- The applicable engineering Standards and the `Pinned Operational Assets Set`
+  are recorded only in the Manifest. Standards or Skills MUST NOT be fetched
+  from `main` or any moving reference, and non-applicable Profiles or Standards
+  MUST NOT be copied.
 
-## مسار العمل
+## Work path
 
-- **مهمة هندسية عادية:** Adoption §10.1 وAI Collaboration §7.1 — حدّد affected paths وحقائق الـartifact، طابقها مع Profile Activations المسجلة، واقرأ الأقسام المنطبقة بمعناها الكامل من الملفات المثبتة محليًا. لا إعادة Stage 1/2 ولا اتصال بـupstream.
-- **Adoption / Upgrade / Manifest Validation:** Adoption §10.2 ثم §7 ثم §16.6 مقابل `Adoption Commit` المسجل، ولا يُكتب Manifest إلا عند `Overall Resolution Status = VALID`.
-- **الأصول التشغيلية المثبتة:** SkillsCanonical تحت `.agents/skills/<name>/SKILL.md`، وadapters Claude Code تحت `.claude/skills/<name>/SKILL.md`، والـhelper الحتمي تحت `.agents/helpers/maatify-governance-context.php`؛ تُستخدم مساراتها المسجلة في الـManifest عند الحاجة العملية فقط.
+- **Normal engineering task:** Adoption §10.1 and AI Collaboration §7.1 —
+  identify affected paths and artifact facts, match them against the registered
+  Profile Activations, and read the applicable sections in full from the
+  locally pinned files. Do not repeat Stage 1/2 and do not connect to upstream.
+- **Adoption / Upgrade / Manifest Validation:** Adoption §10.2, then §7, then
+  §16.6 against the recorded `Adoption Commit`; the Manifest MUST NOT be
+  written unless `Overall Resolution Status = VALID`.
+- **Pinned operational assets:** SkillsCanonical live under
+  `.agents/skills/<name>/SKILL.md`, Claude Code adapters under
+  `.claude/skills/<name>/SKILL.md`, and the deterministic helper under
+  `.agents/helpers/maatify-governance-context.php`; use their registered paths
+  from the Manifest only when needed for the current operation.
 
-## قواعد خاصة بالمشروع
+## Project-specific rules
 
-لا استثناءات أو overrides معتمدة حاليًا. لغة التواصل والتنفيذ مع مالك المشروع هي العربية افتراضيًا وفق AI Collaboration §2.1.
+No exceptions or overrides are currently approved. Communication and execution
+language with the project owner is Arabic by default under AI Collaboration
+§2.1.
 
-## المراجع والتبعيات
+## References and dependencies
 
 - `docs/php-engineering-standards/standards/ai/AI_COLLABORATION_WORKFLOW_AR.md#7.1`
 - `docs/php-engineering-standards/standards/ai/AI_COLLABORATION_WORKFLOW_AR.md#5.8.1`

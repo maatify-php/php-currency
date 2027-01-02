@@ -428,6 +428,7 @@ decimalPlacesForCode(string $code): ?int
 create(CreateCurrencyCommand $command): CurrencyDTO
 // throws CurrencyCodeAlreadyExistsException
 // throws CurrencyInvalidArgumentException when decimalPlaces is outside 0..4
+// throws CurrencyPersistenceException when PDO storage fails
 ```
 
 - Structural row only; the name/content row is created separately with
@@ -449,7 +450,8 @@ create(CreateCurrencyCommand $command): CurrencyDTO
 ```php
 update(UpdateCurrencyCommand $command): CurrencyDTO
 // throws CurrencyNotFoundException, CurrencyCodeAlreadyExistsException,
-//        CurrencyInvalidArgumentException, CurrencyPrecisionLockedException
+//        CurrencyInvalidArgumentException, CurrencyPrecisionLockedException,
+//        CurrencyPersistenceException
 ```
 
 - Full structural replace; `display_order` is never updated here.
@@ -479,6 +481,7 @@ currency's decimal places. `NULL` means "not configured yet" (no default).
 reorder(int $id, int $newOrder): void
 // throws CurrencyNotFoundException
 // throws CurrencyInvalidArgumentException when newOrder < 1
+// throws CurrencyPersistenceException when PDO storage fails
 ```
 
 - Movement is delegated entirely to `maatify/php-persistence` Ordering API
@@ -499,13 +502,16 @@ createContent(CreateCurrencyContentCommand $command): CurrencyContentDTO
 // throws CurrencyNotFoundException when the currency does not exist
 // throws CurrencyContentAlreadyExistsException for a duplicate exact identity
 //        (currency_id, language_code); NULL is the unlocalized identity
+// throws CurrencyPersistenceException when PDO storage fails
 
 updateContent(UpdateCurrencyContentCommand $command): CurrencyContentDTO
 // throws CurrencyContentNotFoundException when the content row does not exist
+// throws CurrencyPersistenceException when PDO storage fails
 // Updates only the name; currency and language identity are immutable.
 
 deleteContent(DeleteCurrencyContentCommand $command): void
 // throws CurrencyContentNotFoundException when the content row does not exist
+// throws CurrencyPersistenceException when PDO storage fails
 // Hard-deletes the content row; no fallback row is created or promoted.
 ```
 
@@ -668,6 +674,10 @@ try {
 
 - [`schema/README.md`](schema/README.md) — schema install, content identity,
   database-enforced rules, and verification.
+- [`docs/guides/USAGE_GUIDE.md`](docs/guides/USAGE_GUIDE.md) — consumer
+  integration workflows, capability map, and failure/transaction boundaries.
+- [`examples/`](examples/) — runnable public-API examples executed by the
+  example smoke gate.
 - [`docs/CI_VERIFICATION.md`](docs/CI_VERIFICATION.md) — pinned tools, local
   parity command sequence, and CI gates.
 - Unit suite: `tests/Unit/` (`composer test:unit`); contract coverage, schema

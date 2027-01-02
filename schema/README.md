@@ -50,9 +50,10 @@ Creation order follows foreign-key dependency.
   `uq_maa_currency_currency_contents_identity` is
   `(currency_id, language_code_identity)`. At most one unlocalized row and at
   most one row per exact language code can exist per currency.
-- The Package performs only syntactic/storage validation of `language_code`
-  (non-blank, at most 16 characters, non-empty name, at most 50 characters).
-  The Host owns semantic language support, fallback, and locale policy.
+- The schema performs syntactic/storage validation of `language_code`
+  (non-blank when non-NULL, at most 16 characters) and `name` (non-empty, at
+  most 50 characters). The Host owns semantic language support, fallback, and
+  locale policy.
 - There is no implicit language fallback in the Package: reads match the exact
   requested identity (`NULL` or non-NULL) and return no name when absent.
 - There is no foreign key and no JOIN to a Host table or to any language package
@@ -97,4 +98,6 @@ Package Reference.
 The schema file contract is verified without a database by
 [`tests/Unit/Schema/SchemaFileContractTest.php`](../tests/Unit/Schema/SchemaFileContractTest.php),
 which is part of the maintained Unit suite and runs in CI and local parity
-verification.
+verification. Database-enforced constraints, unique identities, cascades, and
+boundaries are additionally verified against real MySQL `8.0.16` and `8.4` by
+[`tests/Integration/SchemaConstraintsIntegrationTest.php`](../tests/Integration/SchemaConstraintsIntegrationTest.php).

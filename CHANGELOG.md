@@ -17,6 +17,7 @@ No version has been published to an external Composer distribution yet. The entr
 - Consumer reads (`activeList`, `getById`, `getByCode`), dropdown reads (`CurrencyDropdownQueryInterface`), and decimal-places read (`CurrencyDecimalPlacesReaderInterface`).
 - Host-owned financial usage boundary (`CurrencyFinancialUsageCheckerInterface`) with fail-closed restricted changes.
 - Package-owned MySQL schema at `schema/currency.sql`, indexed by `schema/README.md`, plus database-free schema contract Unit tests.
+- Real MySQL Integration suite under `tests/Integration/` (schema constraints, CRUD, exact content identity, financial protection, pagination, ordering, transaction rollback, repeatability) with repository-owned `compose.integration.yaml` / `scripts/with-integration-db.sh` orchestration for MySQL 8.0.16 and 8.4.
 - Repository-owned schema integrity checks for content language codes, names, minor units, and internal currency/content referential links.
 - Pinned CI quality gates (`CI Gate` and `Governance Gate`): PHP 8.4/8.5/8.6 compatibility matrix, lowest-supported dependencies on PHP 8.4, fail-closed Composer audit, PHPStan level max over `src/` and `tests/`, PHP CS Fixer `@PER-CS3x0` dry-run, and workflow linting.
 

@@ -144,7 +144,7 @@ Run all examples against the repository-owned disposable MySQL database with `co
 
 ## Quality Status
 
-CI verifies PHP 8.4, 8.5, and 8.6 with current compatible dependencies, PHP 8.4 with lowest supported dependencies, PHPStan level max over `src/` and `tests/` with no suppressions, non-mutating PHP CS Fixer syntax/style checks (`@PER-CS3x0`), the complete maintained Unit suite, explicit whitespace verification, fail-closed Composer audit, and workflow linting. Real MySQL Integration coverage is not yet present in this repository; see the repository issue tracker for that open work.
+CI verifies PHP 8.4, 8.5, and 8.6 with current compatible dependencies, PHP 8.4 with lowest supported dependencies, PHPStan level max over `src/` and `tests/` with no suppressions, non-mutating PHP CS Fixer syntax/style checks (`@PER-CS3x0`), the complete maintained Unit suite, explicit whitespace verification, fail-closed Composer audit, and workflow linting. Integration tests run against real MySQL `8.0.16` and `8.4` through the repository-owned disposable `compose.integration.yaml`/`scripts/with-integration-db.sh` orchestration, with a repeated run proving cleanup repeatability.
 
 ## Development and Testing
 
@@ -154,7 +154,8 @@ The library does not commit `composer.lock`. Local verification commands are doc
 composer validate --strict
 composer analyse
 composer format:check
-composer test
+composer test:unit
+composer test:integration
 composer verify:examples
 ```
 

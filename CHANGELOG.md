@@ -4,9 +4,11 @@ All notable changes to this package are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-No version has been published to an external Composer distribution yet. The entries below describe the current unreleased implementation.
+No version has been published to an external Composer distribution yet. The entries below are allocated to the prepared exact target `1.0.0-rc.1` and do not establish publication or support.
 
 ## [Unreleased]
+
+## [1.0.0-rc.1]
 
 ### Added
 
@@ -22,6 +24,7 @@ No version has been published to an external Composer distribution yet. The entr
 - Reproducible external Consumer Verification Harness (`tests/Consumer/consumer-workflow.php`, `scripts/verify-consumer.sh`, `scripts/cvh/run-consumer.sh`) that installs the package into a clean Composer consumer project outside the package root with production autoload, applies the installed artifact's schema, and runs the documented public API workflow twice against fresh disposable MySQL.
 - Real MySQL concurrency Integration tests (`tests/Integration/ConcurrencyIntegrationTest.php`, `tests/Integration/concurrency-worker.php`) covering concurrent standalone creates on empty and existing scopes, concurrent reorders, and serialized concurrent updates through the locked write scope.
 - Expanded failure-path and edge-case coverage across PDO repositories, services, DTOs/Criteria, schema boundaries and cascades (including trailing-space identity and `ON UPDATE CASCADE`), locked-write rollback, and ordering undone-move recurrence.
+- Release Artifact Verification tooling (`scripts/verify-release-artifact.sh` and the `workflow_dispatch` Release Artifact Verification workflow) checking both `git archive` and `composer archive` against the exact candidate SHA and target, rejecting IDE/local/development artifacts (including `.idea/` and `.vscode/` metadata), and validating direct and reference-style relative links in retained Markdown documents and `llms.txt`.
 - Pinned CI quality gates (`CI Gate` and `Governance Gate`): PHP 8.4/8.5/8.6 compatibility matrix, lowest-supported dependencies on PHP 8.4 including the Integration suite, Integration on PHP 8.4/8.6 with MySQL 8.0.16/8.4, fail-closed Composer audit, PHPStan level max over `src/`, `tests/`, and `examples/`, PHP CS Fixer `@PER-CS3x0` dry-run, fail-closed Consumer Verification Harness gate, and workflow linting.
 
 ### Changed

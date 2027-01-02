@@ -10,3 +10,9 @@
 /phpstan.neon export-ignore
 /phpunit.xml export-ignore
 /.gitattributes export-ignore
+/vendor/ export-ignore
+/tmp/ export-ignore
+/composer.lock export-ignore
+/.phpunit.cache/ export-ignore
+/.phpunit.result.cache export-ignore
+.DS_Store export-ignore

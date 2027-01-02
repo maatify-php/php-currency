@@ -46,7 +46,17 @@ ISO 4217 currency management with direct PDO repositories: structural currencies
 
 ## Installation
 
-A published Composer release does not exist yet; the package identity is `maatify/php-currency`. For source-based work, point a Composer path or VCS repository at this repository and resolve the package accordingly.
+A published Composer release does not exist yet; the package identity is `maatify/php-currency`.
+
+### Release Preparation State
+
+- Release Target: `1.0.0-rc.1`
+- Artifact lifecycle: Release Candidate (prepared)
+- Publication State at qualification: unpublished
+- Stable Support: none
+- Prepared installation target (resolves only after publication): `composer require maatify/php-currency:1.0.0-rc.1`
+
+The target above is prepared but not published; it resolves only after publication, through the approved Composer distribution source for that exact version. For source-based work, point a Composer path or VCS repository at this repository and resolve the package accordingly.
 
 Create a fresh database and apply the package schema:
 

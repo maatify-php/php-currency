@@ -1,6 +1,6 @@
 # STANDARDS_MANIFEST — maatify/currency
 
-سجل اعتماد انتقائي مثبت (Selective Pinned Adoption) لمكتبة `maatify/currency`. هذا الملف inventory/resolver record محلي، وليس Standard أو Profile أو مصدرًا موازيًا للقواعد.
+Selective Pinned Adoption record for the `maatify/currency` library. This file is a local inventory/resolver record, not a Standard, Profile, or parallel source of rules.
 
 ## Adoption Metadata
 
@@ -50,7 +50,7 @@
 
 ## Stage 2 Applicability Notes
 
-`EXTERNAL_PROVIDER_VERIFICATION_STANDARD.md` دخل Stage 1 كمرشح بنيوي من `composer-package`، واستُبعد في Stage 2 بـcanonical applicability (`std-external-provider-verification` §1): النطاق لا يملك عقد مزود خارجي (لا endpoint/auth/HMAC/webhook أو سلوك provider-specific)، بل PDO محلي لبيانات العملات. الاستبعاد حكم applicability حتمي وليس استثناءً، ولم يُنسخ الملف محليًا.
+`EXTERNAL_PROVIDER_VERIFICATION_STANDARD.md` entered Stage 1 as a structural candidate from `composer-package` and was excluded in Stage 2 by canonical applicability (`std-external-provider-verification` §1): this scope has no external-provider contract (no endpoint/auth/HMAC/webhook or provider-specific behavior), only local PDO for currency data. The exclusion is a deterministic applicability decision, not an exception, and the file was not copied locally.
 
 ## Explicit Additional Standards
 

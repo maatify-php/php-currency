@@ -112,7 +112,14 @@ The Package is framework-agnostic. The Host wires the services and owns the PDO 
 - **Financial protection:** changing `code` or a configured `decimal_places` on a financially used currency is refused with `CurrencyPrecisionLockedException`; no bound `CurrencyFinancialUsageCheckerInterface` fails closed.
 - **Schema:** only two package-owned tables exist (`maa_currency_currencies`, `maa_currency_currency_contents`); currencies are hidden with `is_active = 0`, and currencies are never soft-deleted.
 
-## Exceptions
+## Architecture Guarantees
+
+- Single-capability, framework-agnostic Package: the Host wires services and PDO repositories explicitly. There are no container bindings, HTTP routes, controllers, or global state.
+- Public contracts: mutations, consumer reads, management reads, dropdown/decimal reads, and the Host financial usage boundary are declared by interfaces; concrete PDO classes implement them behind those contracts.
+- SQL ownership: all SQL stays in `Repository/Pdo/`; services and DTOs do not depend on PDO or table shapes.
+- Storage isolation: the canonical schema owns exactly two `maa_currency_` tables, defines no Host or language-table foreign keys or joins, and delegates ordering, pagination, and transaction mechanics to `maatify/php-persistence`.
+
+## Exception and Error Propagation
 
 Package-defined failures implement `CurrencyExceptionInterface` and extend `maatify/exceptions` families. Catch the named exception you need or the marker interface; see the Package Reference for the complete table and wrapper contract.
 
